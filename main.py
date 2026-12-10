@@ -987,9 +987,8 @@ def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> 
 <body style="margin:0;padding:20px 12px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
   <div style="max-width:680px;margin:0 auto;">
     <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#ffffff;border-radius:14px;padding:20px 22px;margin-bottom:16px;">
-      <div style="font-size:12px;opacity:0.85;letter-spacing:0.5px;">DAILY X AI DIGEST</div>
-      <h1 style="margin:6px 0 6px 0;font-size:20px;">每日 X AI 前沿资讯（{len(news)}）+ 热门中文教程（{len(tutorials)}）</h1>
-      <div style="font-size:13px;opacity:0.9;">整理日期：{html.escape(date_str)}（北京时间） · 点击任意标题直达完整全文，无需下载</div>
+      <h1 style="margin:0 0 6px 0;font-size:22px;">每日X推送</h1>
+      <div style="font-size:13px;opacity:0.9;">{html.escape(date_str)}（北京时间）</div>
     </div>
     {online_banner}
     {''.join(sections_html)}
@@ -1139,9 +1138,8 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
 <body>
   <div class="container">
     <div class="hero">
-      <div class="hero-sub">DAILY X AI FULL-TEXT READER</div>
-      <h1>每日 X AI 前沿资讯（{len(news)}）+ 热门中文教程（{len(tutorials)}）</h1>
-      <div class="hero-desc">整理日期：{html.escape(date_str)}（北京时间） · 点击任意标题展开/收起完整长文，绝无截断</div>
+      <h1>每日X推送</h1>
+      <div class="hero-desc">{html.escape(date_str)}（北京时间） · 点击任意标题展开/收起完整长文</div>
     </div>
     <div class="toolbar">
       <input id="searchBox" type="search" placeholder="搜索标题或正文关键词...">
