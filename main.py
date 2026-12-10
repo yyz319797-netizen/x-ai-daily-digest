@@ -730,20 +730,32 @@ def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> 
     idx = 1
 
     if tutorials:
-        sections_html.append(
-            f'<h2 style="margin:18px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #2563eb;padding-left:10px;">一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>'
-        )
-        for p in tutorials:
-            sections_html.append(_render_digest_card_html(idx, p, reader_url=reader_url))
-            idx += 1
+        t_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(tutorials))
+        idx += len(tutorials)
+        sections_html.append(f"""
+    <details style="background:#ffffff;border:1px solid #dbeafe;border-radius:12px;margin-bottom:14px;">
+      <summary style="cursor:pointer;padding:15px 18px;list-style:none;outline:none;font-size:16px;font-weight:700;color:#0f172a;border-left:4px solid #2563eb;border-radius:12px;">
+        <span>一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</span>
+        <span style="float:right;color:#2563eb;font-size:12px;font-weight:600;">点击展开 ▾</span>
+      </summary>
+      <div style="padding:8px 12px 12px 12px;border-top:1px solid #eff6ff;background:#f8fafc;">
+        {t_cards}
+      </div>
+    </details>""")
 
     if news:
-        sections_html.append(
-            f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #7e22ce;padding-left:10px;">二、今日 AI 最新前沿资讯（{len(news)} 条）</h2>'
-        )
-        for p in news:
-            sections_html.append(_render_digest_card_html(idx, p, reader_url=reader_url))
-            idx += 1
+        n_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(news))
+        idx += len(news)
+        sections_html.append(f"""
+    <details style="background:#ffffff;border:1px solid #e9d5ff;border-radius:12px;margin-bottom:14px;">
+      <summary style="cursor:pointer;padding:15px 18px;list-style:none;outline:none;font-size:16px;font-weight:700;color:#0f172a;border-left:4px solid #7e22ce;border-radius:12px;">
+        <span>二、今日 AI 最新前沿资讯（{len(news)} 条）</span>
+        <span style="float:right;color:#7e22ce;font-size:12px;font-weight:600;">点击展开 ▾</span>
+      </summary>
+      <div style="padding:8px 12px 12px 12px;border-top:1px solid #faf5ff;background:#f8fafc;">
+        {n_cards}
+      </div>
+    </details>""")
 
     online_banner = ""
     if reader_url:
@@ -819,15 +831,31 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
     cards_html: List[str] = []
     idx = 1
     if tutorials:
-        cards_html.append(f'<h2 class="section-title" data-section="tutorial">一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>')
-        for p in tutorials:
-            cards_html.append(render_full_card(idx, p, "tutorial"))
-            idx += 1
+        t_items = "".join(render_full_card(idx + i, p, "tutorial") for i, p in enumerate(tutorials))
+        idx += len(tutorials)
+        cards_html.append(f"""
+    <details class="section-group" data-section="tutorial">
+      <summary class="section-summary tutorial">
+        <span class="section-label">一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        {t_items}
+      </div>
+    </details>""")
     if news:
-        cards_html.append(f'<h2 class="section-title news" data-section="news">二、今日 AI 最新前沿资讯（{len(news)} 条）</h2>')
-        for p in news:
-            cards_html.append(render_full_card(idx, p, "news"))
-            idx += 1
+        n_items = "".join(render_full_card(idx + i, p, "news") for i, p in enumerate(news))
+        idx += len(news)
+        cards_html.append(f"""
+    <details class="section-group" data-section="news">
+      <summary class="section-summary news">
+        <span class="section-label">二、今日 AI 最新前沿资讯（{len(news)} 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        {n_items}
+      </div>
+    </details>""")
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -849,8 +877,14 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
   .btn {{ border: 1px solid #d1d5db; background: #fff; color: #374151; border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }}
   .btn:hover {{ background: #f9fafb; }}
   .btn.active {{ background: #111827; color: #fff; border-color: #111827; }}
-  .section-title {{ margin: 22px 0 12px 2px; font-size: 17px; color: #0f172a; border-left: 4px solid #2563eb; padding-left: 10px; }}
-  .section-title.news {{ border-left-color: #7e22ce; }}
+  .section-group {{ background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }}
+  .section-summary {{ cursor: pointer; padding: 16px 20px; list-style: none; outline: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 17px; font-weight: 700; color: #0f172a; border-left: 5px solid #2563eb; border-radius: 14px; }}
+  .section-summary::-webkit-details-marker {{ display: none; }}
+  .section-summary.news {{ border-left-color: #7e22ce; }}
+  .section-hint {{ font-size: 12px; font-weight: 600; color: #2563eb; white-space: nowrap; }}
+  .section-summary.news .section-hint {{ color: #7e22ce; }}
+  .section-group[open] > .section-summary .section-hint {{ color: #6b7280; }}
+  .section-content {{ padding: 12px 14px 4px; border-top: 1px solid #f3f4f6; background: #f8fafc; border-radius: 0 0 14px 14px; }}
   .card {{ background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; margin-bottom: 12px; }}
   .card-summary {{ cursor: pointer; padding: 15px 18px; list-style: none; outline: none; }}
   .card-summary::-webkit-details-marker {{ display: none; }}
@@ -890,7 +924,7 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
   </div>
   <script>
     const cards = Array.from(document.querySelectorAll('details.card'));
-    const sections = Array.from(document.querySelectorAll('.section-title'));
+    const sections = Array.from(document.querySelectorAll('details.section-group'));
     const searchBox = document.getElementById('searchBox');
     let currentFilter = 'all';
 
@@ -905,6 +939,9 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
         const grp = s.dataset.section;
         const hasVisible = cards.some(c => c.dataset.group === grp && !c.classList.contains('hidden'));
         s.classList.toggle('hidden', !hasVisible);
+        if (hasVisible && (kw || currentFilter !== 'all')) {{
+          s.open = true;
+        }}
       }});
     }}
 
@@ -917,13 +954,21 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
       }});
     }});
     searchBox.addEventListener('input', applyFilter);
-    document.getElementById('expandAll').addEventListener('click', () => cards.forEach(c => {{ if (!c.classList.contains('hidden')) c.open = true; }}));
-    document.getElementById('collapseAll').addEventListener('click', () => cards.forEach(c => c.open = false));
+    document.getElementById('expandAll').addEventListener('click', () => {{
+      sections.forEach(s => {{ if (!s.classList.contains('hidden')) s.open = true; }});
+      cards.forEach(c => {{ if (!c.classList.contains('hidden')) c.open = true; }});
+    }});
+    document.getElementById('collapseAll').addEventListener('click', () => {{
+      cards.forEach(c => c.open = false);
+      sections.forEach(s => s.open = false);
+    }});
 
     function openFromHash() {{
       if (location.hash && location.hash.startsWith('#post-')) {{
         const target = document.querySelector(location.hash);
         if (target && target.tagName === 'DETAILS') {{
+          const parentSection = target.closest('details.section-group');
+          if (parentSection) parentSection.open = true;
           target.open = true;
           target.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
         }}
