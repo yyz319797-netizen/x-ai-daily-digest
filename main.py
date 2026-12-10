@@ -595,6 +595,71 @@ def _fetch_tavily_category(
     return selected
 
 
+def needs_chinese_translation(text: str) -> bool:
+    """Return True if the text is predominantly non-Chinese (e.g., English/Japanese/Korean)."""
+    if not text or not text.strip():
+        return False
+    # Ignore URLs and @handles when measuring language ratio
+    cleaned = re.sub(r"https?://\S+|@\w+", "", text)
+    cjk_count = len(re.findall(r"[\u4e00-\u9fff]", cleaned))
+    non_cjk_letters = len(re.findall(r"[A-Za-z\u3040-\u30ff\uac00-\ud7af]", cleaned))
+    if non_cjk_letters < 15:
+        return False
+    if cjk_count < 12:
+        return True
+    # Rough char-weight comparison (1 Chinese char ~ 3 English letters)
+    return (cjk_count * 3) < non_cjk_letters
+
+
+def _translate_chunk_google(chunk: str) -> str:
+    """Translate a single text chunk to Simplified Chinese via Google Translate public endpoint."""
+    resp = requests.get(
+        "https://translate.googleapis.com/translate_a/single",
+        params={"client": "gtx", "sl": "auto", "tl": "zh-CN", "dt": "t", "q": chunk},
+        headers={"User-Agent": "Mozilla/5.0 (compatible; XAIDailyDigest/1.0)"},
+        timeout=15,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    if isinstance(data, list) and data and isinstance(data[0], list):
+        return "".join(seg[0] for seg in data[0] if isinstance(seg, list) and seg and seg[0])
+    return chunk
+
+
+def translate_to_chinese(text: str) -> str:
+    """Translate non-Chinese text (including long multi-paragraph articles) to Simplified Chinese."""
+    if not text or not text.strip():
+        return text
+
+    # Split by paragraphs into ~1600-char chunks so long articles translate completely
+    paragraphs = text.split("\n\n")
+    chunks: List[str] = []
+    buf: List[str] = []
+    buf_len = 0
+    for para in paragraphs:
+        p = para.strip()
+        if not p:
+            continue
+        if buf and buf_len + len(p) + 2 > 1600:
+            chunks.append("\n\n".join(buf))
+            buf = [p]
+            buf_len = len(p)
+        else:
+            buf.append(p)
+            buf_len += len(p) + 2
+    if buf:
+        chunks.append("\n\n".join(buf))
+
+    translated_chunks: List[str] = []
+    for ch in chunks:
+        try:
+            translated_chunks.append(_translate_chunk_google(ch))
+        except Exception as exc:
+            print(f"[WARN] 分块翻译失败，保留原文：{exc}")
+            translated_chunks.append(ch)
+    return "\n\n".join(translated_chunks).strip()
+
+
 def fetch_watched_accounts(
     api_key: str,
     handles: List[str],
@@ -664,6 +729,16 @@ def fetch_watched_accounts(
             text = clean_tweet_text(fx.get("text") or "")
             if not text or len(text) < 20:
                 continue
+            raw_title = (fx.get("title") or "").strip()
+            translated = False
+            if needs_chinese_translation(f"{raw_title} {text}"):
+                zh_text = translate_to_chinese(text)
+                if zh_text and has_enough_chinese(zh_text, min_chars=5):
+                    text = zh_text + "\n\n（注：原帖为外文，已自动翻译为中文）"
+                    translated = True
+                if raw_title and needs_chinese_translation(raw_title):
+                    raw_title = translate_to_chinese(raw_title)
+
             p = Post(
                 author_name=fx.get("author_name") or f"@{handle}",
                 handle=fx.get("handle") or f"@{handle}",
@@ -676,9 +751,11 @@ def fetch_watched_accounts(
                 bookmarks=fx.get("bookmarks", 0),
                 views=fx.get("views", 0),
                 category="特别关注博主",
-                title=fx.get("title") or "",
+                title=raw_title,
             )
             p.title = make_clean_title(p)
+            if translated and not p.title.startswith("[译]"):
+                p.title = f"[译] {p.title}"
 
             created_ts = int(fx.get("created_ts") or 0)
             if created_ts == 0 or created_ts >= cutoff_ts:
