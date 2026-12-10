@@ -92,6 +92,30 @@ jobs:
           keep_files: true
           commit_message: "chore: publish daily AI digest reader"
 
+      - name: Prune media folders older than 7 days on gh-pages
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages --depth=1
+          git checkout -B gh-pages origin/gh-pages
+          CUTOFF=$(date -u -d "7 days ago" +%Y-%m-%d)
+          CHANGED=0
+          if [ -d media ]; then
+            for dir in media/*; do
+              [ -d "$dir" ] || continue
+              BNAME=$(basename "$dir")
+              if [[ "$BNAME" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [[ "$BNAME" < "$CUTOFF" ]]; then
+                git rm -rf "$dir"
+                CHANGED=1
+              fi
+            done
+          fi
+          if [ "$CHANGED" -eq 1 ]; then
+            git commit -m "chore: prune media older than 7 days"
+            git push origin gh-pages
+          fi
+
       - name: Wait for GitHub Pages CDN deployment
         run: sleep 45
 
