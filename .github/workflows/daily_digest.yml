@@ -68,6 +68,9 @@ jobs:
           keep_files: true
           commit_message: "chore: publish daily AI digest reader"
 
+      - name: Wait for GitHub Pages CDN deployment
+        run: sleep 45
+
       - name: Send lightweight digest email with direct online links
         env:
           SMTP_USER: ${{ secrets.SMTP_USER }}
