@@ -92,6 +92,18 @@ jobs:
           keep_files: true
           commit_message: "chore: publish daily AI digest reader"
 
+      - name: Wait for GitHub Pages CDN deployment
+        run: sleep 45
+
+      - name: Send lightweight digest email with direct online links
+        env:
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+        run: python main.py --send-payload /tmp/digest_payload.json
+
       - name: Prune media folders older than 7 days on gh-pages
         continue-on-error: true
         run: |
@@ -115,15 +127,3 @@ jobs:
             git commit -m "chore: prune media older than 7 days"
             git push origin gh-pages
           fi
-
-      - name: Wait for GitHub Pages CDN deployment
-        run: sleep 45
-
-      - name: Send lightweight digest email with direct online links
-        env:
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-          EMAIL_TO: ${{ secrets.EMAIL_TO }}
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-        run: python main.py --send-payload /tmp/digest_payload.json
