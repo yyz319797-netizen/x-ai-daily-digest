@@ -47,6 +47,7 @@ jobs:
           X_CT0: ${{ secrets.X_CT0 }}
           X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          WATCH_ACCOUNTS: ${{ secrets.WATCH_ACCOUNTS }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
           LLM_MODEL: ${{ secrets.LLM_MODEL }}
@@ -57,7 +58,7 @@ jobs:
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
         run: |
           SITE_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
-          python main.py --tutorials 15 --news 5 --site-dir site --site-url "$SITE_URL" --payload-out /tmp/digest_payload.json --no-email
+          python main.py --tutorials 15 --news 10 --site-dir site --site-url "$SITE_URL" --payload-out /tmp/digest_payload.json --no-email
 
       - name: Publish full-text reader to GitHub Pages (gh-pages)
         uses: peaceiris/actions-gh-pages@v4
