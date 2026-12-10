@@ -26,8 +26,10 @@ import sys
 from dataclasses import dataclass, asdict
 from datetime import datetime, timedelta, timezone
 from email.header import Header
+from email.mime.base import MIMEBase
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email import encoders
 from email.utils import formataddr
 from typing import List, Optional
 from urllib.parse import quote
@@ -282,8 +284,11 @@ def fetch_via_playwright(auth_token: str, ct0: str, limit: int = 10) -> List[Pos
 # Data Source 3: Tavily Search Fallback (site:x.com)
 # ---------------------------------------------------------------------------
 def has_enough_chinese(text: str, min_chars: int = 12) -> bool:
-    """Check whether text contains enough Chinese characters to be a Chinese post."""
+    """Check whether text is genuinely Chinese (enough CJK chars and not Japanese)."""
     if not text:
+        return False
+    # Filter out Japanese posts containing hiragana/katakana
+    if len(re.findall(r"[\u3040-\u30ff]", text)) >= 5:
         return False
     return len(re.findall(r"[\u4e00-\u9fff]", text)) >= min_chars
 
@@ -380,6 +385,9 @@ def fetch_full_tweet_via_fxtwitter(url: str) -> Optional[dict]:
         raw_text = (raw_text_obj.get("text") if isinstance(raw_text_obj, dict) else "") or ""
         plain_text = (tweet.get("text") or "").strip()
         main_text = raw_text.strip() if len(raw_text.strip()) >= len(plain_text) else plain_text
+        # If this is an X Article and main_text is only a bare x.com/i/article/... link, skip appending it
+        if parts and re.fullmatch(r"https?://(?:x\.com|twitter\.com)/i/article/\d+\S*", main_text):
+            main_text = ""
         if main_text and (not parts or main_text not in parts[0]):
             parts.insert(0, main_text) if not parts else parts.append(main_text)
 
@@ -429,12 +437,12 @@ def is_major_model_news(text: str) -> bool:
 
 
 def clean_tweet_text(raw: str) -> str:
-    """Remove noisy trailing t.co shortlinks and excessive blank lines."""
+    """Remove noisy trailing t.co / article shortlinks and excessive blank lines."""
     if not raw:
         return ""
     text = raw.strip()
-    # Strip standalone t.co media links at the very end of the post
-    text = re.sub(r"(?:\s+https?://t\.co/[A-Za-z0-9]+)+\s*$", "", text).strip()
+    # Strip standalone t.co or x.com/i/article links at the very end of the post
+    text = re.sub(r"(?:\s+https?://(?:t\.co/[A-Za-z0-9]+|(?:x\.com|twitter\.com)/i/article/\d+))+\s*$", "", text).strip()
     # Collapse 3+ consecutive newlines to 2
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text
@@ -680,7 +688,8 @@ def format_html_body_text(raw: str) -> str:
     return linked.replace("\n", "<br>")
 
 
-def _render_card_html(idx: int, p: Post) -> str:
+def _render_digest_card_html(idx: int, p: Post) -> str:
+    """Lightweight summary card for the email body (never clipped by QQ Mail)."""
     stats_parts = []
     if p.likes:
         stats_parts.append(f"👍 {format_count(p.likes)}")
@@ -695,36 +704,32 @@ def _render_card_html(idx: int, p: Post) -> str:
     is_news = "资讯" in (p.category or "")
     badge_bg = "#f3e8ff" if is_news else "#eff6ff"
     badge_fg = "#7e22ce" if is_news else "#1d4ed8"
-    body_html = format_html_body_text(p.summary or p.text)
+
+    preview_plain = re.sub(r"\s+", " ", (p.summary or p.text).strip())
+    preview = preview_plain[:150] + ("..." if len(preview_plain) > 150 else "")
 
     return f"""
-        <details style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;margin-bottom:12px;overflow:hidden;">
-          <summary style="cursor:pointer;padding:15px 18px;outline:none;list-style:none;">
-            <div style="margin-bottom:6px;">
-              <span style="display:inline-block;background:#111827;color:#ffffff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;margin-right:6px;">#{idx}</span>
-              <span style="display:inline-block;background:{badge_bg};color:{badge_fg};font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;">{html.escape(p.category)}</span>
-              <span style="color:#6b7280;font-size:12px;margin-left:8px;">{html.escape(p.created_at)}</span>
-              <span style="float:right;color:#2563eb;font-size:12px;font-weight:600;">点击展开全文 ▾</span>
-            </div>
-            <div style="margin:6px 0 6px 0;font-size:16px;font-weight:600;line-height:1.45;color:#111827;">
-              {html.escape(p.title)}
-            </div>
-            <div style="font-size:12px;color:#6b7280;">
-              <strong>{html.escape(p.author_name)}</strong> ({html.escape(p.handle)})
-              &nbsp;|&nbsp; {stats_line}
-            </div>
-          </summary>
-          <div style="padding:14px 18px 18px 18px;border-top:1px solid #f3f4f6;background:#fafafa;">
-            <div style="margin:0 0 14px 0;font-size:14px;line-height:1.8;color:#1f2937;word-break:break-word;">{body_html}</div>
-            <div style="font-size:12px;color:#6b7280;border-top:1px dashed #e5e7eb;padding-top:10px;">
-              <a href="{html.escape(p.url)}" style="color:#2563eb;text-decoration:none;font-weight:600;">查看 X 原文（含图片/视频） →</a>
-            </div>
+        <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px;margin-bottom:10px;">
+          <div style="margin-bottom:5px;">
+            <span style="display:inline-block;background:#111827;color:#ffffff;font-size:12px;font-weight:700;padding:2px 7px;border-radius:5px;margin-right:6px;">#{idx}</span>
+            <span style="display:inline-block;background:{badge_bg};color:{badge_fg};font-size:12px;font-weight:600;padding:2px 7px;border-radius:5px;">{html.escape(p.category)}</span>
+            <span style="color:#6b7280;font-size:12px;margin-left:8px;">{html.escape(p.created_at)} · 全文 {len(p.text):,} 字</span>
           </div>
-        </details>
+          <div style="margin:4px 0 6px 0;font-size:15px;font-weight:600;line-height:1.45;color:#111827;">
+            {html.escape(p.title)}
+          </div>
+          <div style="margin:0 0 8px 0;font-size:13px;line-height:1.6;color:#4b5563;">{html.escape(preview)}</div>
+          <div style="font-size:12px;color:#6b7280;">
+            <strong>{html.escape(p.author_name)}</strong> ({html.escape(p.handle)})
+            &nbsp;|&nbsp; {stats_line}
+            &nbsp;|&nbsp; <a href="{html.escape(p.url)}" style="color:#2563eb;text-decoration:none;">X 原文 →</a>
+          </div>
+        </div>
         """
 
 
-def build_email_html(posts: List[Post], date_str: str) -> str:
+def build_email_html(posts: List[Post], date_str: str, attachment_name: str = "") -> str:
+    """Lightweight email body with full index & previews; full articles live in the HTML attachment."""
     tutorials = [p for p in posts if "资讯" not in (p.category or "")]
     news = [p for p in posts if "资讯" in (p.category or "")]
 
@@ -733,35 +738,190 @@ def build_email_html(posts: List[Post], date_str: str) -> str:
 
     if tutorials:
         sections_html.append(
-            f'<h2 style="margin:18px 0 12px 2px;font-size:17px;color:#0f172a;border-left:4px solid #2563eb;padding-left:10px;">一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>'
+            f'<h2 style="margin:18px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #2563eb;padding-left:10px;">一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>'
         )
         for p in tutorials:
-            sections_html.append(_render_card_html(idx, p))
+            sections_html.append(_render_digest_card_html(idx, p))
             idx += 1
 
     if news:
         sections_html.append(
-            f'<h2 style="margin:26px 0 12px 2px;font-size:17px;color:#0f172a;border-left:4px solid #7e22ce;padding-left:10px;">二、今日 AI 最新前沿资讯（{len(news)} 条）</h2>'
+            f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #7e22ce;padding-left:10px;">二、今日 AI 最新前沿资讯（{len(news)} 条）</h2>'
         )
         for p in news:
-            sections_html.append(_render_card_html(idx, p))
+            sections_html.append(_render_digest_card_html(idx, p))
             idx += 1
+
+    att_tip = ""
+    if attachment_name:
+        att_tip = f"""
+    <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13px;line-height:1.6;color:#1e40af;">
+      📎 <strong>完整长文阅读提示</strong>：全部 {len(posts)} 篇完整长文（含代码块、支持折叠展开与关键词搜索，绝不截断）已打包在邮件附件 <strong>{html.escape(attachment_name)}</strong> 中，点击附件即可离线完整阅读！
+    </div>"""
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><title>每日 X 热门中文 AI 教程与前沿资讯</title></head>
-<body style="margin:0;padding:24px 12px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
+<body style="margin:0;padding:20px 12px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
   <div style="max-width:680px;margin:0 auto;">
-    <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#ffffff;border-radius:14px;padding:22px 24px;margin-bottom:20px;">
+    <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#ffffff;border-radius:14px;padding:20px 22px;margin-bottom:16px;">
       <div style="font-size:12px;opacity:0.85;letter-spacing:0.5px;">DAILY X AI DIGEST</div>
-      <h1 style="margin:6px 0 6px 0;font-size:21px;">每日 X 热门中文 AI 教程（{len(tutorials)}）+ 前沿资讯（{len(news)}）</h1>
-      <div style="font-size:13px;opacity:0.9;">整理日期：{html.escape(date_str)}（北京时间） · 点击任意标题即可展开/收起完整长文</div>
+      <h1 style="margin:6px 0 6px 0;font-size:20px;">每日 X 热门中文 AI 教程（{len(tutorials)}）+ 前沿资讯（{len(news)}）</h1>
+      <div style="font-size:13px;opacity:0.9;">整理日期：{html.escape(date_str)}（北京时间） · 邮件正文为轻量目录，完整全文请点开附件 HTML</div>
     </div>
+    {att_tip}
     {''.join(sections_html)}
     <div style="text-align:center;color:#9ca3af;font-size:12px;margin-top:20px;">
       本邮件由 GitHub Actions 定时任务自动生成并发送，无需打开本机或 Antigravity。
     </div>
   </div>
+</body>
+</html>"""
+
+
+def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
+    """Standalone interactive offline HTML reader with collapsible cards, search, filter, and 100% full text."""
+    tutorials = [p for p in posts if "资讯" not in (p.category or "")]
+    news = [p for p in posts if "资讯" in (p.category or "")]
+
+    def render_full_card(idx: int, p: Post, group: str) -> str:
+        stats_parts = []
+        if p.likes:
+            stats_parts.append(f"👍 {format_count(p.likes)}")
+        if p.reposts:
+            stats_parts.append(f"🔁 {format_count(p.reposts)}")
+        if p.bookmarks:
+            stats_parts.append(f"🔖 {format_count(p.bookmarks)}")
+        if p.views:
+            stats_parts.append(f"👀 {format_count(p.views)}")
+        stats_line = " · ".join(stats_parts) if stats_parts else "热门精选"
+
+        badge_cls = "badge-news" if group == "news" else "badge-tutorial"
+        body_html = format_html_body_text(p.summary or p.text)
+        return f"""
+      <details class="card" data-group="{group}">
+        <summary class="card-summary">
+          <div class="card-meta-top">
+            <span class="rank">#{idx}</span>
+            <span class="badge {badge_cls}">{html.escape(p.category)}</span>
+            <span class="time">{html.escape(p.created_at)} · {len(p.text):,} 字</span>
+            <span class="toggle-hint">点击展开全文 ▾</span>
+          </div>
+          <div class="card-title">{html.escape(p.title)}</div>
+          <div class="card-author"><strong>{html.escape(p.author_name)}</strong> ({html.escape(p.handle)}) &nbsp;|&nbsp; {stats_line}</div>
+        </summary>
+        <div class="card-body">
+          <div class="article-text">{body_html}</div>
+          <div class="card-footer">
+            <a href="{html.escape(p.url)}" target="_blank" rel="noopener noreferrer">查看 X 原文（含图片/视频） →</a>
+          </div>
+        </div>
+      </details>"""
+
+    cards_html: List[str] = []
+    idx = 1
+    if tutorials:
+        cards_html.append(f'<h2 class="section-title" data-section="tutorial">一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>')
+        for p in tutorials:
+            cards_html.append(render_full_card(idx, p, "tutorial"))
+            idx += 1
+    if news:
+        cards_html.append(f'<h2 class="section-title news" data-section="news">二、今日 AI 最新前沿资讯（{len(news)} 条）</h2>')
+        for p in news:
+            cards_html.append(render_full_card(idx, p, "news"))
+            idx += 1
+
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日 X 热门中文 AI 教程与前沿资讯（{html.escape(date_str)}）</title>
+<style>
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; padding: 20px 14px 60px; background: #f3f4f6; color: #111827; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }}
+  .container {{ max-width: 820px; margin: 0 auto; }}
+  .hero {{ background: linear-gradient(135deg, #0f172a, #1e3a8a); color: #fff; border-radius: 14px; padding: 22px 24px; margin-bottom: 16px; }}
+  .hero-sub {{ font-size: 12px; opacity: 0.85; letter-spacing: 0.6px; }}
+  .hero h1 {{ margin: 6px 0 6px; font-size: 22px; line-height: 1.35; }}
+  .hero-desc {{ font-size: 13px; opacity: 0.9; }}
+  .toolbar {{ position: sticky; top: 8px; z-index: 10; background: rgba(255,255,255,0.96); backdrop-filter: blur(8px); border: 1px solid #e5e7eb; border-radius: 12px; padding: 10px 12px; margin-bottom: 18px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }}
+  .toolbar input {{ flex: 1 1 200px; padding: 7px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; outline: none; }}
+  .toolbar input:focus {{ border-color: #2563eb; }}
+  .btn {{ border: 1px solid #d1d5db; background: #fff; color: #374151; border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }}
+  .btn:hover {{ background: #f9fafb; }}
+  .btn.active {{ background: #111827; color: #fff; border-color: #111827; }}
+  .section-title {{ margin: 22px 0 12px 2px; font-size: 17px; color: #0f172a; border-left: 4px solid #2563eb; padding-left: 10px; }}
+  .section-title.news {{ border-left-color: #7e22ce; }}
+  .card {{ background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; margin-bottom: 12px; }}
+  .card-summary {{ cursor: pointer; padding: 15px 18px; list-style: none; outline: none; }}
+  .card-summary::-webkit-details-marker {{ display: none; }}
+  .card-meta-top {{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }}
+  .rank {{ background: #111827; color: #fff; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }}
+  .badge {{ font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }}
+  .badge-tutorial {{ background: #eff6ff; color: #1d4ed8; }}
+  .badge-news {{ background: #f3e8ff; color: #7e22ce; }}
+  .time {{ color: #6b7280; font-size: 12px; }}
+  .toggle-hint {{ margin-left: auto; color: #2563eb; font-size: 12px; font-weight: 600; }}
+  details[open] .toggle-hint {{ color: #6b7280; }}
+  .card-title {{ font-size: 16px; font-weight: 600; line-height: 1.45; color: #111827; margin: 6px 0; }}
+  .card-author {{ font-size: 12px; color: #6b7280; }}
+  .card-body {{ padding: 16px 20px 20px; border-top: 1px solid #f3f4f6; background: #fafafa; border-radius: 0 0 12px 12px; }}
+  .article-text {{ font-size: 15px; line-height: 1.85; color: #1f2937; word-break: break-word; }}
+  .card-footer {{ margin-top: 16px; padding-top: 10px; border-top: 1px dashed #e5e7eb; font-size: 13px; }}
+  .card-footer a {{ color: #2563eb; text-decoration: none; font-weight: 600; }}
+  .hidden {{ display: none !important; }}
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="hero">
+      <div class="hero-sub">DAILY X AI FULL-TEXT READER</div>
+      <h1>每日 X 热门中文 AI 教程（{len(tutorials)}）+ 前沿资讯（{len(news)}）</h1>
+      <div class="hero-desc">整理日期：{html.escape(date_str)}（北京时间） · 点击任意标题展开/收起完整长文，绝无截断</div>
+    </div>
+    <div class="toolbar">
+      <input id="searchBox" type="search" placeholder="搜索标题或正文关键词...">
+      <button class="btn active" data-filter="all">全部 ({len(posts)})</button>
+      <button class="btn" data-filter="tutorial">教程干货 ({len(tutorials)})</button>
+      <button class="btn" data-filter="news">前沿资讯 ({len(news)})</button>
+      <button class="btn" id="expandAll">全部展开</button>
+      <button class="btn" id="collapseAll">全部收起</button>
+    </div>
+    {''.join(cards_html)}
+  </div>
+  <script>
+    const cards = Array.from(document.querySelectorAll('details.card'));
+    const sections = Array.from(document.querySelectorAll('.section-title'));
+    const searchBox = document.getElementById('searchBox');
+    let currentFilter = 'all';
+
+    function applyFilter() {{
+      const kw = (searchBox.value || '').trim().toLowerCase();
+      cards.forEach(c => {{
+        const matchGroup = currentFilter === 'all' || c.dataset.group === currentFilter;
+        const matchKw = !kw || c.textContent.toLowerCase().includes(kw);
+        c.classList.toggle('hidden', !(matchGroup && matchKw));
+      }});
+      sections.forEach(s => {{
+        const grp = s.dataset.section;
+        const hasVisible = cards.some(c => c.dataset.group === grp && !c.classList.contains('hidden'));
+        s.classList.toggle('hidden', !hasVisible);
+      }});
+    }}
+
+    document.querySelectorAll('[data-filter]').forEach(btn => {{
+      btn.addEventListener('click', () => {{
+        document.querySelectorAll('[data-filter]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        applyFilter();
+      }});
+    }});
+    searchBox.addEventListener('input', applyFilter);
+    document.getElementById('expandAll').addEventListener('click', () => cards.forEach(c => {{ if (!c.classList.contains('hidden')) c.open = true; }}));
+    document.getElementById('collapseAll').addEventListener('click', () => cards.forEach(c => c.open = false));
+  </script>
 </body>
 </html>"""
 
@@ -776,26 +936,43 @@ def build_email_text(posts: List[Post], date_str: str) -> str:
     return "\n".join(lines)
 
 
-def send_email(subject: str, html_body: str, text_body: str) -> None:
+def send_email(
+    subject: str,
+    html_body: str,
+    text_body: str,
+    attachment_name: str = "",
+    attachment_html: str = "",
+) -> None:
     smtp_user = os.environ["SMTP_USER"].strip()
     smtp_pass = os.environ["SMTP_PASSWORD"].strip()
     email_to = os.getenv("EMAIL_TO", smtp_user).strip()
 
     domain = smtp_user.split("@")[-1].lower() if "@" in smtp_user else ""
-    default_host, default_port = DEFAULT_SMTP_HOSTS.get(domain, ("smtp.qq.com", 465))
+    default_host, default_port = DEFAULT_SMTP_HOSTS.get(domain, ("smtp.qq.com", 587))
     smtp_host = os.getenv("SMTP_HOST", "").strip() or default_host
     smtp_port = int(os.getenv("SMTP_PORT", "").strip() or default_port)
 
-    msg = MIMEMultipart("alternative")
+    msg = MIMEMultipart("mixed")
     msg["From"] = formataddr((str(Header("X AI 每日技术日报", "utf-8")), smtp_user))
     msg["To"] = email_to
     msg["Subject"] = Header(subject, "utf-8")
-    msg.attach(MIMEText(text_body, "plain", "utf-8"))
-    msg.attach(MIMEText(html_body, "html", "utf-8"))
 
-    html_kb = len(html_body.encode("utf-8")) / 1024
+    alt = MIMEMultipart("alternative")
+    alt.attach(MIMEText(text_body, "plain", "utf-8"))
+    alt.attach(MIMEText(html_body, "html", "utf-8"))
+    msg.attach(alt)
+
+    if attachment_name and attachment_html:
+        part = MIMEBase("text", "html", charset="utf-8")
+        part.set_payload(attachment_html.encode("utf-8"))
+        encoders.encode_base64(part)
+        part.add_header("Content-Disposition", "attachment", filename=("utf-8", "", attachment_name))
+        msg.attach(part)
+
+    body_kb = len(html_body.encode("utf-8")) / 1024
+    att_kb = len(attachment_html.encode("utf-8")) / 1024 if attachment_html else 0.0
     mime_kb = len(msg.as_string().encode("utf-8")) / 1024
-    print(f"[AUDIT] 邮件体积统计: HTML={html_kb:.1f} KB | 总 MIME={mime_kb:.1f} KB")
+    print(f"[AUDIT] 邮件体积统计: 轻量正文HTML={body_kb:.1f} KB | 完整全文附件HTML={att_kb:.1f} KB | 总MIME={mime_kb:.1f} KB")
 
     recipients = [addr.strip() for addr in email_to.split(",") if addr.strip()]
     ports_to_try = [smtp_port] + ([465] if smtp_port == 587 else [587] if smtp_port == 465 else [])
@@ -913,19 +1090,30 @@ def main() -> int:
         if not args.demo:
             posts = enrich_with_llm(posts)
 
-        subject = f"每日 X 热门 AI 教程与技术干货 Top {len(posts)}（{date_str}）"
-        html_body = build_email_html(posts, date_str)
+        attachment_name = f"每日X_AI教程与资讯_{date_str}.html"
+        subject = f"每日 X 热门中文 AI 教程与前沿资讯 Top {len(posts)}（{date_str}）"
+        html_body = build_email_html(posts, date_str, attachment_name=attachment_name)
+        attachment_html = build_attachment_reader_html(posts, date_str)
         text_body = build_email_text(posts, date_str)
 
         if args.dry_run:
-            preview_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview.html")
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            preview_path = os.path.join(base_dir, "preview.html")
+            att_path = os.path.join(base_dir, attachment_name)
             with open(preview_path, "w", encoding="utf-8") as f:
                 f.write(html_body)
-            print(f"[INFO] Dry-run 完成，已生成预览文件：{preview_path}")
-            print(json.dumps([asdict(p) for p in posts], ensure_ascii=False, indent=2))
+            with open(att_path, "w", encoding="utf-8") as f:
+                f.write(attachment_html)
+            print(f"[INFO] Dry-run 完成，已生成邮件正文预览：{preview_path} 与附件阅读器：{att_path}")
             return 0
 
-        send_email(subject, html_body, text_body)
+        send_email(
+            subject,
+            html_body,
+            text_body,
+            attachment_name=attachment_name,
+            attachment_html=attachment_html,
+        )
         return 0
     except Exception as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
