@@ -479,7 +479,6 @@ def make_clean_title(p: Post) -> str:
 
     return f"{p.author_name} 的 AI 分享"
 
-
 def _fetch_tavily_category(
     api_key: str,
     queries: List[str],
@@ -681,15 +680,15 @@ def format_html_body_text(raw: str) -> str:
     """Escape HTML, preserve line breaks, and make URLs clickable inside the email body."""
     escaped = html.escape(raw.strip())
     linked = re.sub(
-        r"(https?://[^\s<>&\"']+)",
+        r"(https?://[^\s<>\"']+)",
         r'<a href="\1" style="color:#2563eb;word-break:break-all;">\1</a>',
         escaped,
     )
     return linked.replace("\n", "<br>")
 
 
-def _render_digest_card_html(idx: int, p: Post) -> str:
-    """Lightweight summary card for the email body (never clipped by QQ Mail)."""
+def _render_digest_card_html(idx: int, p: Post, reader_url: str = "") -> str:
+    """Lightweight summary card for the email body with direct link to online full-text reader."""
     stats_parts = []
     if p.likes:
         stats_parts.append(f"👍 {format_count(p.likes)}")
@@ -708,6 +707,13 @@ def _render_digest_card_html(idx: int, p: Post) -> str:
     preview_plain = re.sub(r"\s+", " ", (p.summary or p.text).strip())
     preview = preview_plain[:150] + ("..." if len(preview_plain) > 150 else "")
 
+    article_href = f"{reader_url}#post-{idx}" if reader_url else p.url
+    read_btn = (
+        f'<a href="{html.escape(article_href)}" style="color:#2563eb;text-decoration:none;font-weight:600;">在线展开完整全文 →</a> &nbsp;|&nbsp; '
+        if reader_url
+        else ""
+    )
+
     return f"""
         <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px;margin-bottom:10px;">
           <div style="margin-bottom:5px;">
@@ -716,20 +722,20 @@ def _render_digest_card_html(idx: int, p: Post) -> str:
             <span style="color:#6b7280;font-size:12px;margin-left:8px;">{html.escape(p.created_at)} · 全文 {len(p.text):,} 字</span>
           </div>
           <div style="margin:4px 0 6px 0;font-size:15px;font-weight:600;line-height:1.45;color:#111827;">
-            {html.escape(p.title)}
+            <a href="{html.escape(article_href)}" style="color:#111827;text-decoration:none;">{html.escape(p.title)}</a>
           </div>
           <div style="margin:0 0 8px 0;font-size:13px;line-height:1.6;color:#4b5563;">{html.escape(preview)}</div>
           <div style="font-size:12px;color:#6b7280;">
             <strong>{html.escape(p.author_name)}</strong> ({html.escape(p.handle)})
             &nbsp;|&nbsp; {stats_line}
-            &nbsp;|&nbsp; <a href="{html.escape(p.url)}" style="color:#2563eb;text-decoration:none;">X 原文 →</a>
+            &nbsp;|&nbsp; {read_btn}<a href="{html.escape(p.url)}" style="color:#6b7280;text-decoration:none;">X 原文</a>
           </div>
         </div>
         """
 
 
-def build_email_html(posts: List[Post], date_str: str, attachment_name: str = "") -> str:
-    """Lightweight email body with full index & previews; full articles live in the HTML attachment."""
+def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> str:
+    """Lightweight email body with direct click-to-read links to the online GitHub Pages reader."""
     tutorials = [p for p in posts if "资讯" not in (p.category or "")]
     news = [p for p in posts if "资讯" in (p.category or "")]
 
@@ -741,7 +747,7 @@ def build_email_html(posts: List[Post], date_str: str, attachment_name: str = ""
             f'<h2 style="margin:18px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #2563eb;padding-left:10px;">一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>'
         )
         for p in tutorials:
-            sections_html.append(_render_digest_card_html(idx, p))
+            sections_html.append(_render_digest_card_html(idx, p, reader_url=reader_url))
             idx += 1
 
     if news:
@@ -749,14 +755,19 @@ def build_email_html(posts: List[Post], date_str: str, attachment_name: str = ""
             f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #7e22ce;padding-left:10px;">二、今日 AI 最新前沿资讯（{len(news)} 条）</h2>'
         )
         for p in news:
-            sections_html.append(_render_digest_card_html(idx, p))
+            sections_html.append(_render_digest_card_html(idx, p, reader_url=reader_url))
             idx += 1
 
-    att_tip = ""
-    if attachment_name:
-        att_tip = f"""
-    <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13px;line-height:1.6;color:#1e40af;">
-      📎 <strong>完整长文阅读提示</strong>：全部 {len(posts)} 篇完整长文（含代码块、支持折叠展开与关键词搜索，绝不截断）已打包在邮件附件 <strong>{html.escape(attachment_name)}</strong> 中，点击附件即可离线完整阅读！
+    online_banner = ""
+    if reader_url:
+        online_banner = f"""
+    <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:14px 16px;margin-bottom:16px;text-align:center;">
+      <div style="font-size:13px;color:#1e40af;margin-bottom:10px;">
+        点击下方按钮（或点击任意一条标题），无需下载即可直接在线折叠阅读全部 {len(posts)} 篇完整万字长文：
+      </div>
+      <a href="{html.escape(reader_url)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 22px;border-radius:8px;">
+        🌐 打开今日在线完整阅读页（含折叠/搜索） →
+      </a>
     </div>"""
 
     return f"""<!DOCTYPE html>
@@ -767,9 +778,9 @@ def build_email_html(posts: List[Post], date_str: str, attachment_name: str = ""
     <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#ffffff;border-radius:14px;padding:20px 22px;margin-bottom:16px;">
       <div style="font-size:12px;opacity:0.85;letter-spacing:0.5px;">DAILY X AI DIGEST</div>
       <h1 style="margin:6px 0 6px 0;font-size:20px;">每日 X 热门中文 AI 教程（{len(tutorials)}）+ 前沿资讯（{len(news)}）</h1>
-      <div style="font-size:13px;opacity:0.9;">整理日期：{html.escape(date_str)}（北京时间） · 邮件正文为轻量目录，完整全文请点开附件 HTML</div>
+      <div style="font-size:13px;opacity:0.9;">整理日期：{html.escape(date_str)}（北京时间） · 点击任意标题直达完整全文，无需下载</div>
     </div>
-    {att_tip}
+    {online_banner}
     {''.join(sections_html)}
     <div style="text-align:center;color:#9ca3af;font-size:12px;margin-top:20px;">
       本邮件由 GitHub Actions 定时任务自动生成并发送，无需打开本机或 Antigravity。
@@ -777,7 +788,6 @@ def build_email_html(posts: List[Post], date_str: str, attachment_name: str = ""
   </div>
 </body>
 </html>"""
-
 
 def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
     """Standalone interactive offline HTML reader with collapsible cards, search, filter, and 100% full text."""
@@ -799,7 +809,7 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
         badge_cls = "badge-news" if group == "news" else "badge-tutorial"
         body_html = format_html_body_text(p.summary or p.text)
         return f"""
-      <details class="card" data-group="{group}">
+      <details id="post-{idx}" class="card" data-group="{group}">
         <summary class="card-summary">
           <div class="card-meta-top">
             <span class="rank">#{idx}</span>
@@ -921,10 +931,21 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
     searchBox.addEventListener('input', applyFilter);
     document.getElementById('expandAll').addEventListener('click', () => cards.forEach(c => {{ if (!c.classList.contains('hidden')) c.open = true; }}));
     document.getElementById('collapseAll').addEventListener('click', () => cards.forEach(c => c.open = false));
+
+    function openFromHash() {{
+      if (location.hash && location.hash.startsWith('#post-')) {{
+        const target = document.querySelector(location.hash);
+        if (target && target.tagName === 'DETAILS') {{
+          target.open = true;
+          target.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
+        }}
+      }}
+    }}
+    window.addEventListener('hashchange', openFromHash);
+    openFromHash();
   </script>
 </body>
 </html>"""
-
 
 def build_email_text(posts: List[Post], date_str: str) -> str:
     """Compact plain-text fallback index to keep total MIME email size small and fast in QQ Mail."""
@@ -1020,9 +1041,20 @@ def main() -> int:
     parser.add_argument("--tutorials", type=int, default=15, help="AI 教程/干货条数，默认 15")
     parser.add_argument("--news", type=int, default=5, help="AI 前沿资讯条数，默认 5")
     parser.add_argument("--limit", type=int, default=0, help="兼容旧参数：若指定则按总数抓取")
+    parser.add_argument("--site-dir", type=str, default="", help="输出 GitHub Pages 静态网页目录（如 site）")
+    parser.add_argument("--site-url", type=str, default="", help="GitHub Pages 在线访问根 URL")
+    parser.add_argument("--payload-out", type=str, default="", help="将待发邮件内容写入 JSON 文件，供 Pages 发布后再发送")
+    parser.add_argument("--send-payload", type=str, default="", help="直接从 JSON 文件发送已生成的邮件")
+    parser.add_argument("--no-email", action="store_true", help="仅生成页面/payload，暂不发邮件")
     parser.add_argument("--dry-run", action="store_true", help="仅生成本地 preview.html，不发送真实邮件")
     parser.add_argument("--demo", action="store_true", help="使用示例数据测试 HTML 渲染与邮件格式")
     args = parser.parse_args()
+
+    if args.send_payload:
+        with open(args.send_payload, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+        send_email(payload["subject"], payload["html_body"], payload["text_body"])
+        return 0
 
     tutorial_limit = args.tutorials
     news_limit = args.news
@@ -1090,30 +1122,40 @@ def main() -> int:
         if not args.demo:
             posts = enrich_with_llm(posts)
 
-        attachment_name = f"每日X_AI教程与资讯_{date_str}.html"
+        site_url = args.site_url.rstrip("/")
+        reader_url = f"{site_url}/{date_str}.html" if site_url else ""
         subject = f"每日 X 热门中文 AI 教程与前沿资讯 Top {len(posts)}（{date_str}）"
-        html_body = build_email_html(posts, date_str, attachment_name=attachment_name)
-        attachment_html = build_attachment_reader_html(posts, date_str)
+        reader_html = build_attachment_reader_html(posts, date_str)
+        html_body = build_email_html(posts, date_str, reader_url=reader_url)
         text_body = build_email_text(posts, date_str)
+        if reader_url:
+            text_body = f"在线完整阅读页：{reader_url}\n\n" + text_body
+
+        if args.site_dir:
+            os.makedirs(args.site_dir, exist_ok=True)
+            with open(os.path.join(args.site_dir, "index.html"), "w", encoding="utf-8") as f:
+                f.write(reader_html)
+            with open(os.path.join(args.site_dir, f"{date_str}.html"), "w", encoding="utf-8") as f:
+                f.write(reader_html)
+            print(f"[INFO] 已生成在线阅读页：{args.site_dir}/index.html 与 {args.site_dir}/{date_str}.html")
+
+        if args.payload_out:
+            with open(args.payload_out, "w", encoding="utf-8") as f:
+                json.dump({"subject": subject, "html_body": html_body, "text_body": text_body}, f, ensure_ascii=False)
+            print(f"[INFO] 已保存待发邮件载荷：{args.payload_out}")
 
         if args.dry_run:
             base_dir = os.path.dirname(os.path.abspath(__file__))
             preview_path = os.path.join(base_dir, "preview.html")
-            att_path = os.path.join(base_dir, attachment_name)
             with open(preview_path, "w", encoding="utf-8") as f:
                 f.write(html_body)
-            with open(att_path, "w", encoding="utf-8") as f:
-                f.write(attachment_html)
-            print(f"[INFO] Dry-run 完成，已生成邮件正文预览：{preview_path} 与附件阅读器：{att_path}")
+            print(f"[INFO] Dry-run 完成，已生成邮件正文预览：{preview_path}")
             return 0
 
-        send_email(
-            subject,
-            html_body,
-            text_body,
-            attachment_name=attachment_name,
-            attachment_html=attachment_html,
-        )
+        if args.no_email:
+            return 0
+
+        send_email(subject, html_body, text_body)
         return 0
     except Exception as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
