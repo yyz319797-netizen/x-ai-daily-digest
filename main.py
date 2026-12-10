@@ -289,19 +289,44 @@ def has_enough_chinese(text: str, min_chars: int = 12) -> bool:
 
 
 def _extract_article_text(article: dict) -> tuple[str, str]:
-    """Extract title and full body text from fxtwitter X Article object."""
+    """Extract title and full body text (including Draft.js entityMap markdown/code blocks) from fxtwitter X Article."""
     title = (article.get("title") or "").strip()
     paragraphs: List[str] = []
 
     content = article.get("content")
     if isinstance(content, dict) and isinstance(content.get("blocks"), list):
+        # Build entityMap lookup (supports both dict and list-of-{key,value} shapes)
+        raw_emap = content.get("entityMap") or {}
+        entity_map: dict[str, dict] = {}
+        if isinstance(raw_emap, dict):
+            entity_map = {str(k): v for k, v in raw_emap.items() if isinstance(v, dict)}
+        elif isinstance(raw_emap, list):
+            for entry in raw_emap:
+                if isinstance(entry, dict) and "key" in entry and isinstance(entry.get("value"), dict):
+                    entity_map[str(entry["key"])] = entry["value"]
+
         for b in content["blocks"]:
             if not isinstance(b, dict):
                 continue
-            txt = (b.get("text") or "").strip()
-            if not txt:
-                continue
             btype = (b.get("type") or "").lower()
+            txt = (b.get("text") or "").strip()
+
+            # Handle Draft.js atomic blocks (e.g. X Article Markdown / code / prompt blocks)
+            if btype == "atomic" or not txt:
+                ranges = b.get("entityRanges") or []
+                for er in ranges:
+                    if not isinstance(er, dict):
+                        continue
+                    ent = entity_map.get(str(er.get("key", "")))
+                    if not isinstance(ent, dict):
+                        continue
+                    edata = ent.get("data") or {}
+                    if isinstance(edata, dict):
+                        md = (edata.get("markdown") or edata.get("code") or edata.get("text") or "").strip()
+                        if md:
+                            paragraphs.append(md)
+                continue
+
             if "header" in btype:
                 paragraphs.append(f"【{txt}】")
             elif "unordered-list" in btype:
@@ -379,6 +404,7 @@ def fetch_full_tweet_via_fxtwitter(url: str) -> Optional[dict]:
             "handle": f"@{author['screen_name']}" if author.get("screen_name") else f"@{handle}",
             "title": title,
             "text": full_text,
+            "is_article": bool(isinstance(article, dict) and article),
             "created_at": created_at,
             "likes": int(tweet.get("likes") or 0),
             "reposts": int(tweet.get("retweets") or 0),
@@ -534,8 +560,9 @@ def _fetch_tavily_category(
         f"[INFO] [{category_label}] 候选 {len(candidate_urls)} 条 -> 清洗后 {len(clean_posts)} 条 -> 选出 {len(selected)} 条"
         f"（全部为干净中文正文，平均字数 {avg_len}）"
     )
-    for i, p in enumerate(selected[:5], 1):
-        print(f"[DEBUG]   示例标题 {i}: {p.title} ({len(p.text)}字, 👍{p.likes})")
+    for i, p in enumerate(selected, 1):
+        tail = p.text.replace("\n", " ")[-24:]
+        print(f"[AUDIT] {category_label} #{i}: {p.title} | {len(p.text)}字 | 👍{p.likes} | 结尾: ...{tail}")
     return selected
 
 
@@ -740,14 +767,12 @@ def build_email_html(posts: List[Post], date_str: str) -> str:
 
 
 def build_email_text(posts: List[Post], date_str: str) -> str:
-    lines = [f"每日 X 热门 AI 教程与技术干货 Top {len(posts)}（{date_str}）", "=" * 48, ""]
+    """Compact plain-text fallback index to keep total MIME email size small and fast in QQ Mail."""
+    lines = [f"每日 X 热门中文 AI 教程与前沿资讯 Top {len(posts)}（{date_str}）", "请使用支持 HTML 的邮箱客户端查看折叠展开的完整长文。", "=" * 48, ""]
     for idx, p in enumerate(posts, 1):
-        lines.append(f"{idx}. [{p.category}] {p.title}")
-        lines.append(f"   作者：{p.author_name} ({p.handle}) | 时间：{p.created_at}")
-        lines.append(f"   互动：赞 {p.likes} · 转 {p.reposts} · 藏 {p.bookmarks} · 浏览 {p.views}")
-        lines.append(f"   要点：{p.summary}")
+        lines.append(f"{idx}. [{p.category}] {p.title} ({len(p.text)}字)")
+        lines.append(f"   作者：{p.author_name} ({p.handle}) | 赞 {p.likes} · 转 {p.reposts} · 藏 {p.bookmarks}")
         lines.append(f"   原文：{p.url}")
-        lines.append("")
     return "\n".join(lines)
 
 
@@ -767,6 +792,10 @@ def send_email(subject: str, html_body: str, text_body: str) -> None:
     msg["Subject"] = Header(subject, "utf-8")
     msg.attach(MIMEText(text_body, "plain", "utf-8"))
     msg.attach(MIMEText(html_body, "html", "utf-8"))
+
+    html_kb = len(html_body.encode("utf-8")) / 1024
+    mime_kb = len(msg.as_string().encode("utf-8")) / 1024
+    print(f"[AUDIT] 邮件体积统计: HTML={html_kb:.1f} KB | 总 MIME={mime_kb:.1f} KB")
 
     recipients = [addr.strip() for addr in email_to.split(",") if addr.strip()]
     ports_to_try = [smtp_port] + ([465] if smtp_port == 587 else [587] if smtp_port == 465 else [])
