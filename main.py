@@ -554,22 +554,29 @@ def build_email_html(posts: List[Post], date_str: str) -> str:
 
         body_html = format_html_body_text(p.summary or p.text)
         cards.append(f"""
-        <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:18px 20px;margin-bottom:16px;">
-          <div style="margin-bottom:8px;">
-            <span style="display:inline-block;background:#111827;color:#ffffff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;margin-right:6px;">#{idx}</span>
-            <span style="display:inline-block;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;">{html.escape(p.category)}</span>
-            <span style="color:#6b7280;font-size:12px;margin-left:8px;">{html.escape(p.created_at)}</span>
+        <details style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;margin-bottom:12px;overflow:hidden;">
+          <summary style="cursor:pointer;padding:15px 18px;outline:none;list-style:none;">
+            <div style="margin-bottom:6px;">
+              <span style="display:inline-block;background:#111827;color:#ffffff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;margin-right:6px;">#{idx}</span>
+              <span style="display:inline-block;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;">{html.escape(p.category)}</span>
+              <span style="color:#6b7280;font-size:12px;margin-left:8px;">{html.escape(p.created_at)}</span>
+              <span style="float:right;color:#2563eb;font-size:12px;font-weight:600;">点击展开全文 ▾</span>
+            </div>
+            <div style="margin:6px 0 6px 0;font-size:16px;font-weight:600;line-height:1.45;color:#111827;">
+              {html.escape(p.title)}
+            </div>
+            <div style="font-size:12px;color:#6b7280;">
+              <strong>{html.escape(p.author_name)}</strong> ({html.escape(p.handle)})
+              &nbsp;|&nbsp; {stats_line}
+            </div>
+          </summary>
+          <div style="padding:14px 18px 18px 18px;border-top:1px solid #f3f4f6;background:#fafafa;">
+            <div style="margin:0 0 14px 0;font-size:14px;line-height:1.8;color:#1f2937;word-break:break-word;">{body_html}</div>
+            <div style="font-size:12px;color:#6b7280;border-top:1px dashed #e5e7eb;padding-top:10px;">
+              <a href="{html.escape(p.url)}" style="color:#2563eb;text-decoration:none;font-weight:600;">查看 X 原文（含图片/视频） →</a>
+            </div>
           </div>
-          <h3 style="margin:6px 0 10px 0;font-size:16px;line-height:1.45;color:#111827;">
-            <a href="{html.escape(p.url)}" style="color:#111827;text-decoration:none;">{html.escape(p.title)}</a>
-          </h3>
-          <div style="margin:0 0 12px 0;font-size:14px;line-height:1.75;color:#1f2937;word-break:break-word;">{body_html}</div>
-          <div style="font-size:12px;color:#6b7280;border-top:1px solid #f3f4f6;padding-top:10px;">
-            <strong>{html.escape(p.author_name)}</strong> ({html.escape(p.handle)})
-            &nbsp;|&nbsp; {stats_line}
-            &nbsp;|&nbsp; <a href="{html.escape(p.url)}" style="color:#2563eb;text-decoration:none;">查看 X 原文 →</a>
-          </div>
-        </div>
+        </details>
         """)
 
     return f"""<!DOCTYPE html>
@@ -579,8 +586,8 @@ def build_email_html(posts: List[Post], date_str: str) -> str:
   <div style="max-width:680px;margin:0 auto;">
     <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#ffffff;border-radius:14px;padding:22px 24px;margin-bottom:20px;">
       <div style="font-size:12px;opacity:0.85;letter-spacing:0.5px;">DAILY X AI DIGEST</div>
-      <h1 style="margin:6px 0 4px 0;font-size:22px;">每日 X 热门 AI 教程与技术干货 Top {len(posts)}</h1>
-      <div style="font-size:13px;opacity:0.85;">整理日期：{html.escape(date_str)}（北京时间） · 云端自动推送</div>
+      <h1 style="margin:6px 0 6px 0;font-size:22px;">每日 X 热门中文 AI 教程与技术干货 Top {len(posts)}</h1>
+      <div style="font-size:13px;opacity:0.9;">整理日期：{html.escape(date_str)}（北京时间） · 点击任意标题即可展开/收起完整长文</div>
     </div>
     {''.join(cards)}
     <div style="text-align:center;color:#9ca3af;font-size:12px;margin-top:20px;">
