@@ -481,18 +481,23 @@ def make_clean_title(p: Post) -> str:
     return f"{p.author_name} 的 AI 分享"
 
 
+def extract_tweet_id(url: str) -> str:
+    m = re.search(r"/status/(\d+)", url or "")
+    return m.group(1) if m else ""
+
+
 def _fetch_tavily_category(
     api_key: str,
     queries: List[str],
     limit: int,
     category_label: str,
-    exclude_urls: set[str],
+    exclude_ids: set[str],
     min_chinese_chars: int = 40,
     require_major_model: bool = False,
     max_age_hours: int = 48,
 ) -> List[Post]:
     candidate_urls: list[str] = []
-    seen_local: set[str] = set()
+    seen_ids_local: set[str] = set()
     now_ts = int(datetime.now(timezone.utc).timestamp())
     cutoff_ts = now_ts - max_age_hours * 3600
 
@@ -506,7 +511,7 @@ def _fetch_tavily_category(
                     "api_key": api_key,
                     "query": q,
                     "topic": "general",
-                    "search_depth": "advanced",
+                    "search_depth": "basic",
                     "time_range": time_range,
                     "include_domains": ["x.com", "twitter.com"],
                     "include_raw_content": False,
@@ -522,10 +527,14 @@ def _fetch_tavily_category(
                 if not raw_url:
                     continue
                 url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
-                if "/status/" not in url or url in seen_local or url in exclude_urls:
+                tid = extract_tweet_id(url)
+                if not tid or tid in seen_ids_local or tid in exclude_ids:
                     continue
-                seen_local.add(url)
-                candidate_urls.append(url)
+                seen_ids_local.add(tid)
+                # Normalize canonical status URL
+                m = re.search(r"x\.com/([^/]+)/status/(\d+)", url)
+                canonical_url = f"https://x.com/{m.group(1)}/status/{m.group(2)}" if m else url
+                candidate_urls.append(canonical_url)
 
     # 先找近 24 小时，候选不足则扩展检索近一周（后续会按真实发布时间戳严格限制在今昨两天内）
     discover("day")
@@ -589,65 +598,77 @@ def _fetch_tavily_category(
 def fetch_watched_accounts(
     api_key: str,
     handles: List[str],
-    exclude_urls: set[str],
-    max_age_hours: int = 36,
+    exclude_ids: set[str],
+    per_handle_limit: int = 2,
+    max_age_hours: int = 48,
 ) -> List[Post]:
-    """Fetch recent posts (last 36h) from user-specified X blogger handles."""
+    """Fetch top-N hottest recent posts (within 48h) per user-specified X blogger."""
     cleaned_handles = [h.strip().lstrip("@") for h in handles if h.strip()]
     if not cleaned_handles:
         return []
 
-    print(f"[INFO] 正在检索特别关注博主的最新更新：{', '.join('@' + h for h in cleaned_handles)}")
+    print(f"[INFO] 正在检索 {len(cleaned_handles)} 位特别关注博主的最新更新（每位按热度取前 {per_handle_limit} 篇）：{', '.join('@' + h for h in cleaned_handles)}")
     now_ts = int(datetime.now(timezone.utc).timestamp())
     cutoff_ts = now_ts - max_age_hours * 3600
-    watched_posts: List[Post] = []
-    seen_local: set[str] = set()
+    all_selected: List[Post] = []
+    seen_ids: set[str] = set(exclude_ids)
 
     for handle in cleaned_handles:
-        try:
-            resp = requests.post(
-                "https://api.tavily.com/search",
-                json={
-                    "api_key": api_key,
-                    "query": f"x.com/{handle}/status",
-                    "topic": "general",
-                    "search_depth": "advanced",
-                    "time_range": "day",
-                    "include_domains": ["x.com", "twitter.com"],
-                    "include_raw_content": False,
-                    "max_results": 8,
-                },
-                timeout=30,
-            )
-            resp.raise_for_status()
-            results = resp.json().get("results", [])
-        except Exception as exc:
-            print(f"[WARN] 检索博主 @{handle} 失败：{exc}")
-            continue
+        handle_posts: List[Post] = []
+        handle_backup: List[Post] = []
+        candidate_urls: List[str] = []
 
-        for r in results:
-            raw_url = (r.get("url") or "").strip()
-            url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
-            if f"x.com/{handle.lower()}/status/" not in url.lower():
+        for time_range in ("day", "week"):
+            if len(candidate_urls) >= 6:
+                break
+            try:
+                resp = requests.post(
+                    "https://api.tavily.com/search",
+                    json={
+                        "api_key": api_key,
+                        "query": f"x.com/{handle}/status",
+                        "topic": "general",
+                        "search_depth": "basic",
+                        "time_range": time_range,
+                        "include_domains": ["x.com", "twitter.com"],
+                        "include_raw_content": False,
+                        "max_results": 8,
+                    },
+                    timeout=30,
+                )
+                resp.raise_for_status()
+                results = resp.json().get("results", [])
+            except Exception as exc:
+                print(f"[WARN] 检索博主 @{handle} ({time_range}) 失败：{exc}")
                 continue
-            if url in seen_local or url in exclude_urls:
-                continue
-            seen_local.add(url)
 
+            for r in results:
+                raw_url = (r.get("url") or "").strip()
+                url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
+                m = re.search(r"x\.com/([^/]+)/status/(\d+)", url, flags=re.IGNORECASE)
+                if not m or m.group(1).lower() != handle.lower():
+                    continue
+                tid = m.group(2)
+                if tid in seen_ids:
+                    continue
+                seen_ids.add(tid)
+                candidate_urls.append(f"https://x.com/{m.group(1)}/status/{tid}")
+
+            if candidate_urls and time_range == "day":
+                break
+
+        for url in candidate_urls:
             fx = fetch_full_tweet_via_fxtwitter(url)
             if not fx:
                 continue
-            created_ts = int(fx.get("created_ts") or 0)
-            if created_ts and created_ts < cutoff_ts:
-                continue
             text = clean_tweet_text(fx.get("text") or "")
-            if not text:
+            if not text or len(text) < 20:
                 continue
             p = Post(
                 author_name=fx.get("author_name") or f"@{handle}",
                 handle=fx.get("handle") or f"@{handle}",
                 url=url,
-                created_at=fx.get("created_at") or "今日更新",
+                created_at=fx.get("created_at") or "近期更新",
                 text=text,
                 likes=fx.get("likes", 0),
                 reposts=fx.get("reposts", 0),
@@ -658,11 +679,23 @@ def fetch_watched_accounts(
                 title=fx.get("title") or "",
             )
             p.title = make_clean_title(p)
-            watched_posts.append(p)
 
-    watched_posts.sort(key=lambda p: (p.score, p.likes), reverse=True)
-    print(f"[INFO] [特别关注博主] 共抓到 {len(watched_posts)} 条近 {max_age_hours} 小时内的更新")
-    return watched_posts
+            created_ts = int(fx.get("created_ts") or 0)
+            if created_ts == 0 or created_ts >= cutoff_ts:
+                handle_posts.append(p)
+            else:
+                handle_backup.append(p)
+
+        handle_posts.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
+        chosen = handle_posts[:per_handle_limit]
+        print(f"[DEBUG]   @{handle}: 候选 {len(candidate_urls)} 条 -> 48小时内 {len(handle_posts)} 条 -> 选出 {len(chosen)} 条")
+        all_selected.extend(chosen)
+
+    all_selected.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
+    print(f"[INFO] [特别关注博主] 合计选出 {len(all_selected)} 条近 {max_age_hours} 小时内的高热更新")
+    for i, p in enumerate(all_selected, 1):
+        print(f"[AUDIT] 特别关注 #{i}: [{p.handle}] {p.title} | {p.created_at} | {len(p.text)}字 | 👍{p.likes} 👀{p.views}")
+    return all_selected
 
 
 def fetch_via_tavily(
@@ -689,28 +722,28 @@ def fetch_via_tavily(
         "OpenClaw Antigravity Claude Code 教程 实战",
     ]
 
-    seen_urls: set[str] = set()
-    watched = fetch_watched_accounts(api_key, watch_handles or [], exclude_urls=seen_urls)
-    seen_urls.update(p.url for p in watched)
+    seen_ids: set[str] = set()
+    watched = fetch_watched_accounts(api_key, watch_handles or [], exclude_ids=seen_ids, per_handle_limit=2, max_age_hours=48)
+    seen_ids.update(extract_tweet_id(p.url) for p in watched if extract_tweet_id(p.url))
 
     news = _fetch_tavily_category(
         api_key=api_key,
         queries=news_queries,
         limit=news_limit,
         category_label="AI 前沿资讯",
-        exclude_urls=seen_urls,
+        exclude_ids=seen_ids,
         min_chinese_chars=25,
         require_major_model=True,
         max_age_hours=48,
     )
-    seen_urls.update(p.url for p in news)
+    seen_ids.update(extract_tweet_id(p.url) for p in news if extract_tweet_id(p.url))
 
     tutorials = _fetch_tavily_category(
         api_key=api_key,
         queries=tutorial_queries,
         limit=tutorial_limit,
         category_label="AI 教程与干货",
-        exclude_urls=seen_urls,
+        exclude_ids=seen_ids,
         min_chinese_chars=45,
         require_major_model=False,
         max_age_hours=48,
