@@ -228,9 +228,17 @@ def fetch_via_playwright(auth_token: str, ct0: str, limit: int = 10) -> List[Pos
         for q in queries:
             search_url = f"https://x.com/search?q={quote(q)}&src=typed_query&f=top"
             page.goto(search_url, wait_until="domcontentloaded", timeout=45_000)
-            page.wait_for_timeout(4_500)
+            try:
+                page.wait_for_selector('article[data-testid="tweet"]', timeout=15_000)
+            except Exception:
+                pass
+            page.wait_for_timeout(2_500)
 
-            if "login" in page.url.lower() or "flow/login" in page.url.lower():
+            cur_url = page.url
+            cur_title = page.title()
+            print(f"[DEBUG] 搜索页面已加载: url={cur_url} | title={cur_title}")
+
+            if "login" in cur_url.lower() or "flow/login" in cur_url.lower():
                 browser.close()
                 raise RuntimeError("X 登录态已失效（Cookie 过期），请重新更新 GitHub Secrets 中的 X_AUTH_TOKEN 和 X_CT0。")
 
@@ -257,6 +265,12 @@ def fetch_via_playwright(auth_token: str, ct0: str, limit: int = 10) -> List[Pos
                     )
                 page.mouse.wheel(0, 2200)
                 page.wait_for_timeout(2_000)
+
+            print(f"[DEBUG] 当前累计抓取帖子数: {len(posts_by_url)}")
+
+        if len(posts_by_url) == 0:
+            body_preview = page.evaluate("() => (document.body ? document.body.innerText.slice(0, 300) : '')")
+            print(f"[DEBUG] 页面文本片段: {body_preview!r}")
 
         browser.close()
 
