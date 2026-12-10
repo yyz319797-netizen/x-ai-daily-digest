@@ -281,17 +281,99 @@ def fetch_via_playwright(auth_token: str, ct0: str, limit: int = 10) -> List[Pos
 # ---------------------------------------------------------------------------
 # Data Source 3: Tavily Search Fallback (site:x.com)
 # ---------------------------------------------------------------------------
+def has_enough_chinese(text: str, min_chars: int = 12) -> bool:
+    """Check whether text contains enough Chinese characters to be a Chinese post."""
+    if not text:
+        return False
+    return len(re.findall(r"[\u4e00-\u9fff]", text)) >= min_chars
+
+
+def fetch_full_tweet_via_fxtwitter(url: str) -> Optional[dict]:
+    """Fetch complete tweet/article text and real engagement metrics via public fxtwitter API."""
+    m = re.search(r"x\.com/([^/]+)/status/(\d+)", url)
+    if not m:
+        return None
+    handle, tweet_id = m.group(1), m.group(2)
+    api_url = f"https://api.fxtwitter.com/{handle}/status/{tweet_id}"
+    try:
+        resp = requests.get(
+            api_url,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; XAIDailyDigest/1.0)"},
+            timeout=12,
+        )
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        tweet = data.get("tweet")
+        if not isinstance(tweet, dict):
+            return None
+
+        parts: List[str] = []
+        title = ""
+
+        # If this is an X long-form Article, extract full article title & paragraphs
+        article = tweet.get("article")
+        if isinstance(article, dict):
+            title = (article.get("title") or "").strip()
+            if title:
+                parts.append(f"【长文】{title}")
+            content = article.get("content")
+            if isinstance(content, dict) and isinstance(content.get("blocks"), list):
+                block_texts = [
+                    (b.get("text") or "").strip()
+                    for b in content["blocks"]
+                    if isinstance(b, dict) and (b.get("text") or "").strip()
+                ]
+                if block_texts:
+                    parts.append("\n\n".join(block_texts))
+            elif (article.get("preview_text") or "").strip():
+                parts.append(article["preview_text"].strip())
+
+        main_text = (tweet.get("text") or "").strip()
+        if main_text and (not parts or main_text not in parts[0]):
+            parts.append(main_text)
+
+        quote_tweet = tweet.get("quote")
+        if isinstance(quote_tweet, dict) and (quote_tweet.get("text") or "").strip():
+            q_author = (quote_tweet.get("author") or {}).get("screen_name", "")
+            parts.append(f"\n—— 引用 @{q_author} ——\n{quote_tweet['text'].strip()}")
+
+        full_text = "\n\n".join(p for p in parts if p).strip()
+        author = tweet.get("author") or {}
+        created_ts = tweet.get("created_timestamp")
+        created_at = ""
+        if created_ts:
+            created_at = datetime.fromtimestamp(int(created_ts), tz=BEIJING_TZ).strftime("%m-%d %H:%M")
+
+        return {
+            "author_name": (author.get("name") or "").strip(),
+            "handle": f"@{author['screen_name']}" if author.get("screen_name") else f"@{handle}",
+            "title": title,
+            "text": full_text,
+            "created_at": created_at,
+            "likes": int(tweet.get("likes") or 0),
+            "reposts": int(tweet.get("retweets") or 0),
+            "replies": int(tweet.get("replies") or 0),
+            "bookmarks": int(tweet.get("bookmarks") or 0),
+            "views": int(tweet.get("views") or 0),
+        }
+    except Exception:
+        return None
+
+
 def fetch_via_tavily(api_key: str, limit: int = 10) -> List[Post]:
-    print("[INFO] 正在通过 Tavily API 检索 X 近 24 小时 AI 教程与技术干货...")
+    print("[INFO] 正在通过 Tavily API 检索 X 热门中文 AI 教程与技术干货...")
     queries = [
-        "AI tutorial guide workflow open source github Claude Cursor Gemini Agent",
-        "AI 教程 指南 工作流 开源 实战 Agent Claude Gemini",
+        "AI 教程 保姆级 手把手 实战 工作流",
+        "Claude Cursor Agent 教程 指南 开源 技巧",
+        "大模型 AI 编程 Skill MCP 提示词 干货 实测",
+        "AI 工具 自动化 部署 源码 完整教程",
     ]
     posts_by_url: dict[str, Post] = {}
 
-    def run_pass(time_range: str, require_status: bool) -> None:
+    def run_pass(time_range: str, require_chinese: bool) -> None:
         for q in queries:
-            if len(posts_by_url) >= limit:
+            if len(posts_by_url) >= limit * 2:
                 return
             resp = requests.post(
                 "https://api.tavily.com/search",
@@ -302,6 +384,7 @@ def fetch_via_tavily(api_key: str, limit: int = 10) -> List[Post]:
                     "search_depth": "advanced",
                     "time_range": time_range,
                     "include_domains": ["x.com", "twitter.com"],
+                    "include_raw_content": True,
                     "max_results": 10,
                 },
                 timeout=30,
@@ -314,46 +397,88 @@ def fetch_via_tavily(api_key: str, limit: int = 10) -> List[Post]:
                 if not raw_url:
                     continue
                 url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
-                if require_status and "/status/" not in url:
+                if "/status/" not in url or url in posts_by_url:
                     continue
-                if url in posts_by_url:
+
+                title_raw = (r.get("title") or "").strip()
+                raw_content = (r.get("raw_content") or "").strip()
+                snippet = (r.get("content") or title_raw).strip()
+                # Prefer longer clean text
+                best_text = raw_content if (raw_content and len(raw_content) > len(snippet)) else snippet
+
+                if require_chinese and not has_enough_chinese(f"{title_raw} {best_text}"):
                     continue
+
                 m = re.search(r"x\.com/([^/]+)/status/", url)
                 handle = f"@{m.group(1)}" if m else ""
-                title_raw = (r.get("title") or "").strip()
                 author_name = title_raw.split(" on X:")[0].split(" / X")[0][:40] if title_raw else (handle or "X 用户")
-                content = (r.get("content") or title_raw).strip()
                 posts_by_url[url] = Post(
                     author_name=author_name,
                     handle=handle,
                     url=url,
                     created_at="近 24 小时" if time_range == "day" else "近期热门",
-                    text=content,
+                    text=best_text,
                 )
-                if len(posts_by_url) >= limit:
-                    return
 
-    # 优先抓取近 24 小时内的推文链接，不足 10 条时自动用近一周高热度推文补足
-    run_pass("day", require_status=True)
+    # 优先抓取近 24 小时内的中文推文，不足时用近一周中文高热教程补足
+    run_pass("day", require_chinese=True)
     if len(posts_by_url) < limit:
-        run_pass("week", require_status=True)
+        run_pass("week", require_chinese=True)
     if len(posts_by_url) < limit:
-        run_pass("week", require_status=False)
+        run_pass("week", require_chinese=False)
 
-    print(f"[INFO] Tavily 共整理出 {len(posts_by_url)} 条 X 帖子")
-    return list(posts_by_url.values())[:limit]
+    # 通过 fxtwitter 拉取完整正文、长文内容与真实互动数据
+    enriched_posts: List[Post] = []
+    full_ok = 0
+    for p in posts_by_url.values():
+        fx = fetch_full_tweet_via_fxtwitter(p.url)
+        if fx:
+            if fx.get("text"):
+                p.text = fx["text"]
+                full_ok += 1
+            if fx.get("title"):
+                p.title = fx["title"]
+            if fx.get("author_name"):
+                p.author_name = fx["author_name"]
+            if fx.get("handle"):
+                p.handle = fx["handle"]
+            if fx.get("created_at"):
+                p.created_at = fx["created_at"]
+            p.likes = fx.get("likes", 0)
+            p.reposts = fx.get("reposts", 0)
+            p.replies = fx.get("replies", 0)
+            p.bookmarks = fx.get("bookmarks", 0)
+            p.views = fx.get("views", 0)
+        enriched_posts.append(p)
+
+    # 再次优先保留中文帖子，并按真实互动热度降序排列
+    chinese_posts = [p for p in enriched_posts if has_enough_chinese(p.text, min_chars=12)]
+    other_posts = [p for p in enriched_posts if p not in chinese_posts]
+    chinese_posts.sort(key=lambda p: (p.score, len(p.text)), reverse=True)
+    other_posts.sort(key=lambda p: (p.score, len(p.text)), reverse=True)
+    final_posts = (chinese_posts + other_posts)[:limit]
+
+    print(f"[INFO] Tavily 共整理出 {len(final_posts)} 条 X 帖子（其中中文 {len([p for p in final_posts if has_enough_chinese(p.text, 12)])} 条，完整正文拉取成功 {full_ok} 条）")
+    return final_posts
 
 
 # ---------------------------------------------------------------------------
 # Optional LLM Summarization (OpenAI-compatible API)
 # ---------------------------------------------------------------------------
+def _default_title_and_fulltext(posts: List[Post]) -> None:
+    for p in posts:
+        if not p.title:
+            non_empty = [line.strip() for line in p.text.splitlines() if line.strip()]
+            first_line = non_empty[0] if non_empty else "AI 中文教程与技术分享"
+            p.title = first_line[:52] + ("..." if len(first_line) > 52 else "")
+        # 完整展示正文，不截断（超长 X Article 保留前 6000 字避免邮件过大）
+        p.summary = p.text[:6000] + ("\n\n（原文超长，完整长文请点击下方链接查看）" if len(p.text) > 6000 else "")
+
+
 def enrich_with_llm(posts: List[Post]) -> List[Post]:
     api_key = os.getenv("LLM_API_KEY", "").strip()
     if not api_key or not posts:
-        for p in posts:
-            first_line = p.text.splitlines()[0] if p.text else "AI 技术分享"
-            p.title = first_line[:45] + ("..." if len(first_line) > 45 else "")
-            p.summary = p.text[:220] + ("..." if len(p.text) > 220 else "")
+        _default_title_and_fulltext(posts)
         return posts
 
     base_url = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
@@ -394,17 +519,25 @@ def enrich_with_llm(posts: List[Post]) -> List[Post]:
             p.title = info.get("title") or (p.text.splitlines()[0][:45] if p.text else "AI 技术分享")
             p.summary = info.get("summary") or p.text[:220]
     except Exception as exc:
-        print(f"[WARN] 大模型摘要生成失败，将使用原文内容：{exc}")
-        for p in posts:
-            first_line = p.text.splitlines()[0] if p.text else "AI 技术分享"
-            p.title = first_line[:45] + ("..." if len(first_line) > 45 else "")
-            p.summary = p.text[:220] + ("..." if len(p.text) > 220 else "")
+        print(f"[WARN] 大模型摘要生成失败，将直接展示完整正文：{exc}")
+        _default_title_and_fulltext(posts)
     return posts
 
 
 # ---------------------------------------------------------------------------
 # Email Rendering & SMTP Delivery
 # ---------------------------------------------------------------------------
+def format_html_body_text(raw: str) -> str:
+    """Escape HTML, preserve line breaks, and make URLs clickable inside the email body."""
+    escaped = html.escape(raw.strip())
+    linked = re.sub(
+        r"(https?://[^\s<>&\"']+)",
+        r'<a href="\1" style="color:#2563eb;word-break:break-all;">\1</a>',
+        escaped,
+    )
+    return linked.replace("\n", "<br>")
+
+
 def build_email_html(posts: List[Post], date_str: str) -> str:
     cards = []
     for idx, p in enumerate(posts, 1):
@@ -419,6 +552,7 @@ def build_email_html(posts: List[Post], date_str: str) -> str:
             stats_parts.append(f"👀 {format_count(p.views)}")
         stats_line = " &nbsp;·&nbsp; ".join(stats_parts) if stats_parts else "热门精选"
 
+        body_html = format_html_body_text(p.summary or p.text)
         cards.append(f"""
         <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:18px 20px;margin-bottom:16px;">
           <div style="margin-bottom:8px;">
@@ -426,10 +560,10 @@ def build_email_html(posts: List[Post], date_str: str) -> str:
             <span style="display:inline-block;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;">{html.escape(p.category)}</span>
             <span style="color:#6b7280;font-size:12px;margin-left:8px;">{html.escape(p.created_at)}</span>
           </div>
-          <h3 style="margin:6px 0 8px 0;font-size:16px;line-height:1.45;color:#111827;">
+          <h3 style="margin:6px 0 10px 0;font-size:16px;line-height:1.45;color:#111827;">
             <a href="{html.escape(p.url)}" style="color:#111827;text-decoration:none;">{html.escape(p.title)}</a>
           </h3>
-          <p style="margin:0 0 10px 0;font-size:14px;line-height:1.65;color:#374151;">{html.escape(p.summary)}</p>
+          <div style="margin:0 0 12px 0;font-size:14px;line-height:1.75;color:#1f2937;word-break:break-word;">{body_html}</div>
           <div style="font-size:12px;color:#6b7280;border-top:1px solid #f3f4f6;padding-top:10px;">
             <strong>{html.escape(p.author_name)}</strong> ({html.escape(p.handle)})
             &nbsp;|&nbsp; {stats_line}
@@ -597,6 +731,7 @@ def main() -> int:
         if not args.dry_run:
             send_error_alert(str(exc))
         return 1
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
