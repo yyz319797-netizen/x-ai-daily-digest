@@ -55,4 +55,4 @@ jobs:
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
-        run: python main.py --limit 10
+        run: python main.py --tutorials 15 --news 5
