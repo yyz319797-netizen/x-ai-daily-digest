@@ -17,6 +17,8 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
 import html
 import json
 import os
@@ -1608,6 +1610,91 @@ def send_error_alert(error_msg: str) -> None:
         print(f"[WARN] 发送告警邮件也失败了：{exc}")
 
 
+def mirror_media_to_site(posts: List[Post], site_dir: str, date_str: str) -> None:
+    """Concurrently download avatars, covers, photos, and video thumbnails into site_dir/media/<date>/ so images load without twimg.com access."""
+    media_rel_dir = f"media/{date_str}"
+    media_abs_dir = os.path.join(site_dir, "media", date_str)
+    os.makedirs(media_abs_dir, exist_ok=True)
+
+    urls: set[str] = set()
+    for p in posts:
+        if p.avatar_url and p.avatar_url.startswith("http"):
+            urls.add(p.avatar_url)
+        if p.cover_image and p.cover_image.startswith("http"):
+            urls.add(p.cover_image)
+        if p.video_thumb and p.video_thumb.startswith("http"):
+            urls.add(p.video_thumb)
+        for u in p.images:
+            if u and u.startswith("http"):
+                urls.add(u)
+
+    if not urls:
+        return
+
+    max_bytes = 4 * 1024 * 1024  # 4 MB cap per image
+
+    def download_one(url: str) -> tuple[str, Optional[str], int]:
+        try:
+            resp = requests.get(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; XAIDailyDigest/1.0)"},
+                timeout=8,
+                stream=True,
+            )
+            if resp.status_code != 200:
+                return url, None, 0
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            ext = ".jpg"
+            if "png" in ctype or ".png" in url.lower():
+                ext = ".png"
+            elif "webp" in ctype or ".webp" in url.lower():
+                ext = ".webp"
+            elif "gif" in ctype or ".gif" in url.lower():
+                ext = ".gif"
+
+            chunks = []
+            total = 0
+            for chunk in resp.iter_content(chunk_size=32768):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
+                    return url, None, 0
+                chunks.append(chunk)
+            if total == 0:
+                return url, None, 0
+
+            fname = hashlib.sha1(url.encode("utf-8")).hexdigest()[:12] + ext
+            fpath = os.path.join(media_abs_dir, fname)
+            with open(fpath, "wb") as f:
+                for c in chunks:
+                    f.write(c)
+            return url, f"./{media_rel_dir}/{fname}", total
+        except Exception:
+            return url, None, 0
+
+    url_map: dict[str, str] = {}
+    total_bytes = 0
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        futs = [pool.submit(download_one, u) for u in urls]
+        for fut in as_completed(futs):
+            orig, local_rel, nbytes = fut.result()
+            if local_rel:
+                url_map[orig] = local_rel
+                total_bytes += nbytes
+
+    for p in posts:
+        if p.avatar_url in url_map:
+            p.avatar_url = url_map[p.avatar_url]
+        if p.cover_image in url_map:
+            p.cover_image = url_map[p.cover_image]
+        if p.video_thumb in url_map:
+            p.video_thumb = url_map[p.video_thumb]
+        p.images = [url_map.get(u, u) for u in p.images]
+
+    print(f"[INFO] 云端图片转存完成：成功 {len(url_map)} / {len(urls)} 张（共 {total_bytes / (1024 * 1024):.2f} MB），已改为同域名托管")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="每日 X 热门 AI 教程与前沿资讯邮件推送")
     parser.add_argument("--tutorials", type=int, default=15, help="AI 教程/干货条数，默认 15")
@@ -1698,6 +1785,11 @@ def main() -> int:
         if not args.demo:
             posts = enrich_with_llm(posts)
 
+        if args.site_dir:
+            os.makedirs(args.site_dir, exist_ok=True)
+            if not args.demo:
+                mirror_media_to_site(posts, args.site_dir, date_str)
+
         site_url = args.site_url.rstrip("/")
         reader_url = f"{site_url}/{date_str}.html" if site_url else ""
         subject = f"每日 X 热门中文 AI 教程与前沿资讯 Top {len(posts)}（{date_str}）"
@@ -1708,7 +1800,6 @@ def main() -> int:
             text_body = f"在线完整阅读页：{reader_url}\n\n" + text_body
 
         if args.site_dir:
-            os.makedirs(args.site_dir, exist_ok=True)
             with open(os.path.join(args.site_dir, "index.html"), "w", encoding="utf-8") as f:
                 f.write(reader_html)
             with open(os.path.join(args.site_dir, f"{date_str}.html"), "w", encoding="utf-8") as f:
