@@ -1,0 +1,563 @@
+#!/usr/bin/env python3
+"""
+每日 X (Twitter) 热门 AI 教程与技术干货抓取与邮件推送脚本。
+
+支持的数据源（按优先级自动选择）：
+1. X API v2 (配置 X_BEARER_TOKEN)
+2. X 登录态 Playwright 抓取 (配置 X_AUTH_TOKEN 和 X_CT0)
+3. Tavily 搜索 site:x.com (配置 TAVILY_API_KEY)
+
+可选增强：
+- 配置 LLM_API_KEY（兼容 OpenAI / DeepSeek / Gemini 等接口）自动生成中文标题、分类与技术要点总结。
+
+邮件推送：
+- 通过 QQ 邮箱 / 163 邮箱 / 自定义 SMTP SSL 发送精美的 HTML 日报邮件。
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+import re
+import smtplib
+import sys
+from dataclasses import dataclass, asdict
+from datetime import datetime, timedelta, timezone
+from email.header import Header
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from email.utils import formataddr
+from typing import List, Optional
+from urllib.parse import quote
+
+import requests
+
+BEIJING_TZ = timezone(timedelta(hours=8))
+
+DEFAULT_SMTP_HOSTS = {
+    "qq.com": ("smtp.qq.com", 587),
+    "foxmail.com": ("smtp.qq.com", 587),
+    "163.com": ("smtp.163.com", 465),
+    "126.com": ("smtp.126.com", 465),
+    "yeah.net": ("smtp.yeah.net", 465),
+    "gmail.com": ("smtp.gmail.com", 465),
+    "outlook.com": ("smtp.office365.com", 587),
+    "hotmail.com": ("smtp.office365.com", 587),
+}
+
+
+@dataclass
+class Post:
+    author_name: str
+    handle: str
+    url: str
+    created_at: str
+    text: str
+    likes: int = 0
+    reposts: int = 0
+    replies: int = 0
+    bookmarks: int = 0
+    views: int = 0
+    category: str = "AI 教程 / 技术干货"
+    title: str = ""
+    summary: str = ""
+
+    @property
+    def score(self) -> int:
+        return self.likes + self.reposts * 2 + self.bookmarks * 2
+
+
+def parse_compact_number(raw: str) -> int:
+    """Parse numbers like '1.2K', '2.4万', '456' into integers."""
+    if not raw:
+        return 0
+    s = raw.strip().upper().replace(",", "")
+    if not s:
+        return 0
+    m = re.match(r"^([\d.]+)\s*([KMB万亿]?)$", s)
+    if not m:
+        digits = re.sub(r"[^\d]", "", s)
+        return int(digits) if digits else 0
+    val = float(m.group(1))
+    unit = m.group(2)
+    mult = {"": 1, "K": 1_000, "M": 1_000_000, "B": 1_000_000_000, "万": 10_000, "亿": 100_000_000}.get(unit, 1)
+    return int(val * mult)
+
+
+def format_count(n: int) -> str:
+    if n >= 10_000:
+        return f"{n / 10_000:.1f}万"
+    return f"{n:,}"
+
+
+def now_beijing() -> datetime:
+    return datetime.now(BEIJING_TZ)
+
+
+def format_iso_to_beijing(iso_str: str) -> str:
+    if not iso_str:
+        return "近 24 小时"
+    try:
+        dt = datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
+        return dt.astimezone(BEIJING_TZ).strftime("%m-%d %H:%M")
+    except ValueError:
+        return iso_str
+
+
+# ---------------------------------------------------------------------------
+# Data Source 1: Official X API v2
+# ---------------------------------------------------------------------------
+def fetch_via_x_api(bearer_token: str, limit: int = 10) -> List[Post]:
+    print("[INFO] 正在通过 X API v2 抓取近 24 小时 AI 教程与技术干货...")
+    since_iso = (datetime.now(timezone.utc) - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    queries = [
+        '(AI OR LLM OR Agent OR "Claude Code" OR Cursor OR Gemini) (tutorial OR guide OR workflow OR "open source" OR architecture OR github) -is:retweet',
+        '(AI OR Agent OR Claude OR Gemini OR LLM) (教程 OR 指南 OR 工作流 OR 开源 OR 实战 OR 源码) -is:retweet',
+    ]
+    headers = {"Authorization": f"Bearer {bearer_token}"}
+    posts_by_url: dict[str, Post] = {}
+
+    for q in queries:
+        params = {
+            "query": q,
+            "start_time": since_iso,
+            "max_results": 50,
+            "sort_order": "relevancy",
+            "tweet.fields": "created_at,public_metrics,author_id",
+            "expansions": "author_id",
+            "user.fields": "name,username",
+        }
+        resp = requests.get("https://api.twitter.com/2/tweets/search/recent", headers=headers, params=params, timeout=30)
+        resp.raise_for_status()
+        payload = resp.json()
+        users = {u["id"]: u for u in payload.get("includes", {}).get("users", [])}
+        for t in payload.get("data", []):
+            user = users.get(t.get("author_id", ""), {})
+            handle = user.get("username", "unknown")
+            name = user.get("name", handle)
+            metrics = t.get("public_metrics", {})
+            url = f"https://x.com/{handle}/status/{t['id']}"
+            posts_by_url[url] = Post(
+                author_name=name,
+                handle=f"@{handle}",
+                url=url,
+                created_at=format_iso_to_beijing(t.get("created_at", "")),
+                text=t.get("text", "").strip(),
+                likes=metrics.get("like_count", 0),
+                reposts=metrics.get("retweet_count", 0),
+                replies=metrics.get("reply_count", 0),
+                bookmarks=metrics.get("bookmark_count", 0),
+                views=metrics.get("impression_count", 0),
+            )
+
+    ranked = sorted(posts_by_url.values(), key=lambda p: p.score, reverse=True)
+    return ranked[:limit]
+
+
+# ---------------------------------------------------------------------------
+# Data Source 2: Authenticated Playwright Browser (X_AUTH_TOKEN + X_CT0)
+# ---------------------------------------------------------------------------
+def fetch_via_playwright(auth_token: str, ct0: str, limit: int = 10) -> List[Post]:
+    print("[INFO] 正在通过 Playwright（登录态 Cookie）抓取 X 近 24 小时 AI 教程与技术干货...")
+    from playwright.sync_api import sync_playwright
+
+    yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
+    queries = [
+        f'(AI OR LLM OR Agent OR "Claude Code" OR Cursor OR Gemini) (tutorial OR guide OR workflow OR architecture OR "open source" OR github) min_faves:150 since:{yesterday}',
+        f'(AI OR Agent OR Claude OR Gemini OR LLM) (教程 OR 指南 OR 工作流 OR 开源 OR 实战 OR 源码) min_faves:100 since:{yesterday}',
+    ]
+
+    extract_js = """
+    () => {
+      const articles = Array.from(document.querySelectorAll('article[data-testid="tweet"]'));
+      return articles.map(art => {
+        const timeEl = art.querySelector('time');
+        const linkEl = timeEl ? timeEl.closest('a') : null;
+        const href = linkEl ? linkEl.getAttribute('href') : '';
+        const datetime = timeEl ? timeEl.getAttribute('datetime') : '';
+        const userBlock = art.querySelector('div[data-testid="User-Name"]');
+        let authorName = '';
+        let handle = '';
+        if (userBlock) {
+          const spans = Array.from(userBlock.querySelectorAll('span')).map(s => s.innerText.trim()).filter(Boolean);
+          authorName = spans[0] || '';
+          handle = spans.find(s => s.startsWith('@')) || '';
+        }
+        const textEl = art.querySelector('div[data-testid="tweetText"]');
+        const text = textEl ? textEl.innerText.trim() : '';
+        const getMetric = (testId) => {
+          const btn = art.querySelector(`[data-testid="${testId}"]`);
+          return btn ? (btn.innerText || '').trim() : '';
+        };
+        const analyticsLink = art.querySelector('a[href*="/analytics"]');
+        const views = analyticsLink ? (analyticsLink.innerText || '').trim() : '';
+        return {
+          href,
+          datetime,
+          authorName,
+          handle,
+          text,
+          replies: getMetric('reply'),
+          reposts: getMetric('retweet'),
+          likes: getMetric('like'),
+          bookmarks: getMetric('bookmark'),
+          views
+        };
+      });
+    }
+    """
+
+    posts_by_url: dict[str, Post] = {}
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            user_agent=(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            ),
+            viewport={"width": 1440, "height": 900},
+        )
+        context.add_cookies([
+            {"name": "auth_token", "value": auth_token, "domain": ".x.com", "path": "/", "secure": True, "httpOnly": True},
+            {"name": "ct0", "value": ct0, "domain": ".x.com", "path": "/", "secure": True},
+        ])
+        page = context.new_page()
+
+        for q in queries:
+            search_url = f"https://x.com/search?q={quote(q)}&src=typed_query&f=top"
+            page.goto(search_url, wait_until="domcontentloaded", timeout=45_000)
+            page.wait_for_timeout(4_500)
+
+            if "login" in page.url.lower() or "flow/login" in page.url.lower():
+                browser.close()
+                raise RuntimeError("X 登录态已失效（Cookie 过期），请重新更新 GitHub Secrets 中的 X_AUTH_TOKEN 和 X_CT0。")
+
+            for _ in range(3):
+                items = page.evaluate(extract_js)
+                for item in items:
+                    href = item.get("href", "")
+                    if "/status/" not in href or not item.get("text"):
+                        continue
+                    url = f"https://x.com{href}" if href.startswith("/") else href
+                    if url in posts_by_url:
+                        continue
+                    posts_by_url[url] = Post(
+                        author_name=item.get("authorName") or item.get("handle") or "Unknown",
+                        handle=item.get("handle") or "",
+                        url=url,
+                        created_at=format_iso_to_beijing(item.get("datetime", "")),
+                        text=item.get("text", ""),
+                        likes=parse_compact_number(item.get("likes", "")),
+                        reposts=parse_compact_number(item.get("reposts", "")),
+                        replies=parse_compact_number(item.get("replies", "")),
+                        bookmarks=parse_compact_number(item.get("bookmarks", "")),
+                        views=parse_compact_number(item.get("views", "")),
+                    )
+                page.mouse.wheel(0, 2200)
+                page.wait_for_timeout(2_000)
+
+        browser.close()
+
+    ranked = sorted(posts_by_url.values(), key=lambda p: p.score, reverse=True)
+    return ranked[:limit]
+
+
+# ---------------------------------------------------------------------------
+# Data Source 3: Tavily Search Fallback (site:x.com)
+# ---------------------------------------------------------------------------
+def fetch_via_tavily(api_key: str, limit: int = 10) -> List[Post]:
+    print("[INFO] 正在通过 Tavily API 检索 X 近 24 小时 AI 教程与技术干货...")
+    queries = [
+        "site:x.com AI tutorial OR guide OR workflow OR github open source",
+        "site:x.com AI 教程 OR 指南 OR 工作流 OR 开源 Agent Claude Gemini",
+    ]
+    posts_by_url: dict[str, Post] = {}
+    for q in queries:
+        resp = requests.post(
+            "https://api.tavily.com/search",
+            json={
+                "api_key": api_key,
+                "query": q,
+                "topic": "general",
+                "days": 1,
+                "max_results": 10,
+            },
+            timeout=30,
+        )
+        resp.raise_for_status()
+        for r in resp.json().get("results", []):
+            url = r.get("url", "")
+            if "/status/" not in url or url in posts_by_url:
+                continue
+            m = re.search(r"x\.com/([^/]+)/status/", url)
+            handle = f"@{m.group(1)}" if m else ""
+            posts_by_url[url] = Post(
+                author_name=r.get("title", handle or "X 用户")[:40],
+                handle=handle,
+                url=url,
+                created_at="近 24 小时",
+                text=(r.get("content") or r.get("title") or "").strip(),
+            )
+
+    return list(posts_by_url.values())[:limit]
+
+
+# ---------------------------------------------------------------------------
+# Optional LLM Summarization (OpenAI-compatible API)
+# ---------------------------------------------------------------------------
+def enrich_with_llm(posts: List[Post]) -> List[Post]:
+    api_key = os.getenv("LLM_API_KEY", "").strip()
+    if not api_key or not posts:
+        for p in posts:
+            first_line = p.text.splitlines()[0] if p.text else "AI 技术分享"
+            p.title = first_line[:45] + ("..." if len(first_line) > 45 else "")
+            p.summary = p.text[:220] + ("..." if len(p.text) > 220 else "")
+        return posts
+
+    base_url = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    model = os.getenv("LLM_MODEL", "gpt-4o-mini")
+    print(f"[INFO] 正在调用大模型 ({model}) 生成中文标题与技术要点摘要...")
+
+    payload_items = [
+        {"index": i, "author": f"{p.author_name} ({p.handle})", "text": p.text[:1000]}
+        for i, p in enumerate(posts)
+    ]
+    prompt = (
+        "请将以下来自 X (Twitter) 的 AI 教程/技术帖子整理为中文 JSON 数组。"
+        "每个元素包含字段：index (整数), category ('AI 教程' 或 '技术干货'), "
+        "title (15-28字中文标题), summary (50-100字中文核心技术/实操要点总结)。"
+        "只输出合法 JSON 数组，不要包含额外解释。\n\n"
+        + json.dumps(payload_items, ensure_ascii=False)
+    )
+
+    try:
+        resp = requests.post(
+            f"{base_url}/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.3,
+            },
+            timeout=60,
+        )
+        resp.raise_for_status()
+        content = resp.json()["choices"][0]["message"]["content"].strip()
+        content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content, flags=re.MULTILINE)
+        enriched = json.loads(content)
+        by_idx = {int(item["index"]): item for item in enriched if "index" in item}
+        for i, p in enumerate(posts):
+            info = by_idx.get(i, {})
+            p.category = info.get("category") or p.category
+            p.title = info.get("title") or (p.text.splitlines()[0][:45] if p.text else "AI 技术分享")
+            p.summary = info.get("summary") or p.text[:220]
+    except Exception as exc:
+        print(f"[WARN] 大模型摘要生成失败，将使用原文内容：{exc}")
+        for p in posts:
+            first_line = p.text.splitlines()[0] if p.text else "AI 技术分享"
+            p.title = first_line[:45] + ("..." if len(first_line) > 45 else "")
+            p.summary = p.text[:220] + ("..." if len(p.text) > 220 else "")
+    return posts
+
+
+# ---------------------------------------------------------------------------
+# Email Rendering & SMTP Delivery
+# ---------------------------------------------------------------------------
+def build_email_html(posts: List[Post], date_str: str) -> str:
+    cards = []
+    for idx, p in enumerate(posts, 1):
+        stats_parts = []
+        if p.likes:
+            stats_parts.append(f"👍 {format_count(p.likes)}")
+        if p.reposts:
+            stats_parts.append(f"🔁 {format_count(p.reposts)}")
+        if p.bookmarks:
+            stats_parts.append(f"🔖 {format_count(p.bookmarks)}")
+        if p.views:
+            stats_parts.append(f"👀 {format_count(p.views)}")
+        stats_line = " &nbsp;·&nbsp; ".join(stats_parts) if stats_parts else "热门精选"
+
+        cards.append(f"""
+        <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:18px 20px;margin-bottom:16px;">
+          <div style="margin-bottom:8px;">
+            <span style="display:inline-block;background:#111827;color:#ffffff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;margin-right:6px;">#{idx}</span>
+            <span style="display:inline-block;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;">{html.escape(p.category)}</span>
+            <span style="color:#6b7280;font-size:12px;margin-left:8px;">{html.escape(p.created_at)}</span>
+          </div>
+          <h3 style="margin:6px 0 8px 0;font-size:16px;line-height:1.45;color:#111827;">
+            <a href="{html.escape(p.url)}" style="color:#111827;text-decoration:none;">{html.escape(p.title)}</a>
+          </h3>
+          <p style="margin:0 0 10px 0;font-size:14px;line-height:1.65;color:#374151;">{html.escape(p.summary)}</p>
+          <div style="font-size:12px;color:#6b7280;border-top:1px solid #f3f4f6;padding-top:10px;">
+            <strong>{html.escape(p.author_name)}</strong> ({html.escape(p.handle)})
+            &nbsp;|&nbsp; {stats_line}
+            &nbsp;|&nbsp; <a href="{html.escape(p.url)}" style="color:#2563eb;text-decoration:none;">查看 X 原文 →</a>
+          </div>
+        </div>
+        """)
+
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>每日 X 热门 AI 教程与技术干货</title></head>
+<body style="margin:0;padding:24px 12px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
+  <div style="max-width:680px;margin:0 auto;">
+    <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#ffffff;border-radius:14px;padding:22px 24px;margin-bottom:20px;">
+      <div style="font-size:12px;opacity:0.85;letter-spacing:0.5px;">DAILY X AI DIGEST</div>
+      <h1 style="margin:6px 0 4px 0;font-size:22px;">每日 X 热门 AI 教程与技术干货 Top {len(posts)}</h1>
+      <div style="font-size:13px;opacity:0.85;">整理日期：{html.escape(date_str)}（北京时间） · 云端自动推送</div>
+    </div>
+    {''.join(cards)}
+    <div style="text-align:center;color:#9ca3af;font-size:12px;margin-top:20px;">
+      本邮件由 GitHub Actions 定时任务自动生成并发送，无需打开本机或 Antigravity。
+    </div>
+  </div>
+</body>
+</html>"""
+
+
+def build_email_text(posts: List[Post], date_str: str) -> str:
+    lines = [f"每日 X 热门 AI 教程与技术干货 Top {len(posts)}（{date_str}）", "=" * 48, ""]
+    for idx, p in enumerate(posts, 1):
+        lines.append(f"{idx}. [{p.category}] {p.title}")
+        lines.append(f"   作者：{p.author_name} ({p.handle}) | 时间：{p.created_at}")
+        lines.append(f"   互动：赞 {p.likes} · 转 {p.reposts} · 藏 {p.bookmarks} · 浏览 {p.views}")
+        lines.append(f"   要点：{p.summary}")
+        lines.append(f"   原文：{p.url}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def send_email(subject: str, html_body: str, text_body: str) -> None:
+    smtp_user = os.environ["SMTP_USER"].strip()
+    smtp_pass = os.environ["SMTP_PASSWORD"].strip()
+    email_to = os.getenv("EMAIL_TO", smtp_user).strip()
+
+    domain = smtp_user.split("@")[-1].lower() if "@" in smtp_user else ""
+    default_host, default_port = DEFAULT_SMTP_HOSTS.get(domain, ("smtp.qq.com", 465))
+    smtp_host = os.getenv("SMTP_HOST", "").strip() or default_host
+    smtp_port = int(os.getenv("SMTP_PORT", "").strip() or default_port)
+
+    msg = MIMEMultipart("alternative")
+    msg["From"] = formataddr((str(Header("X AI 每日技术日报", "utf-8")), smtp_user))
+    msg["To"] = email_to
+    msg["Subject"] = Header(subject, "utf-8")
+    msg.attach(MIMEText(text_body, "plain", "utf-8"))
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
+
+    recipients = [addr.strip() for addr in email_to.split(",") if addr.strip()]
+    ports_to_try = [smtp_port] + ([465] if smtp_port == 587 else [587] if smtp_port == 465 else [])
+    last_exc: Optional[Exception] = None
+
+    for port in ports_to_try:
+        try:
+            print(f"[INFO] 正在通过 {smtp_host}:{port} 发送邮件至 {recipients}...")
+            if port == 465:
+                with smtplib.SMTP_SSL(smtp_host, port, timeout=30) as server:
+                    server.login(smtp_user, smtp_pass)
+                    server.sendmail(smtp_user, recipients, msg.as_string())
+            else:
+                with smtplib.SMTP(smtp_host, port, timeout=30) as server:
+                    server.ehlo()
+                    server.starttls()
+                    server.ehlo()
+                    server.login(smtp_user, smtp_pass)
+                    server.sendmail(smtp_user, recipients, msg.as_string())
+            print("[INFO] 邮件发送成功！")
+            return
+        except Exception as exc:
+            last_exc = exc
+            print(f"[WARN] 通过端口 {port} 发送失败：{exc}")
+
+    if last_exc is not None:
+        raise last_exc
+
+
+def send_error_alert(error_msg: str) -> None:
+    if not (os.getenv("SMTP_USER") and os.getenv("SMTP_PASSWORD")):
+        return
+    date_str = now_beijing().strftime("%Y-%m-%d")
+    subject = f"[提醒] 每日 X AI 教程日报抓取失败 ({date_str})"
+    text = f"今日定时任务运行失败，原因如下：\n\n{error_msg}\n\n请检查 GitHub Actions Secrets 配置或刷新 X Cookie。"
+    html_body = f"<p>今日定时任务运行失败，原因如下：</p><pre>{html.escape(error_msg)}</pre><p>请检查 GitHub Actions Secrets 配置或刷新 X Cookie。</p>"
+    try:
+        send_email(subject, html_body, text)
+    except Exception as exc:
+        print(f"[WARN] 发送告警邮件也失败了：{exc}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="每日 X 热门 AI 教程与技术干货邮件推送")
+    parser.add_argument("--limit", type=int, default=10, help="抓取条数，默认 10")
+    parser.add_argument("--dry-run", action="store_true", help="仅生成本地 preview.html，不发送真实邮件")
+    parser.add_argument("--demo", action="store_true", help="使用示例数据测试 HTML 渲染与邮件格式")
+    args = parser.parse_args()
+
+    date_str = now_beijing().strftime("%Y-%m-%d")
+
+    try:
+        if args.demo:
+            posts = [
+                Post(
+                    author_name="Demo Author",
+                    handle="@demo_ai",
+                    url="https://x.com/demo_ai/status/1234567890",
+                    created_at="12-10 10:00",
+                    text="Complete guide to building an automated AI coding agent workflow with MCP servers.",
+                    likes=1280,
+                    reposts=230,
+                    bookmarks=980,
+                    views=85000,
+                    category="AI 教程",
+                    title="使用 MCP Server 搭建全自动 AI 编程 Agent 工作流完整指南",
+                    summary="这是一条演示数据，用于验证邮件排版与发送流程是否正常。",
+                )
+            ]
+        elif os.getenv("X_BEARER_TOKEN", "").strip():
+            posts = fetch_via_x_api(os.environ["X_BEARER_TOKEN"].strip(), limit=args.limit)
+        elif os.getenv("X_AUTH_TOKEN", "").strip() and os.getenv("X_CT0", "").strip():
+            posts = fetch_via_playwright(
+                os.environ["X_AUTH_TOKEN"].strip(),
+                os.environ["X_CT0"].strip(),
+                limit=args.limit,
+            )
+        elif os.getenv("TAVILY_API_KEY", "").strip():
+            posts = fetch_via_tavily(os.environ["TAVILY_API_KEY"].strip(), limit=args.limit)
+        else:
+            raise RuntimeError(
+                "未检测到任何数据源凭证。请在环境变量或 GitHub Secrets 中配置以下任一项：\n"
+                "1) X_AUTH_TOKEN + X_CT0（推荐，复用 X 登录 Cookie）\n"
+                "2) X_BEARER_TOKEN（官方 X API v2）\n"
+                "3) TAVILY_API_KEY（Tavily 搜索 API）"
+            )
+
+        if not posts:
+            raise RuntimeError("未抓取到符合条件的帖子，请稍后重试或放宽搜索条件。")
+
+        if not args.demo:
+            posts = enrich_with_llm(posts)
+
+        subject = f"每日 X 热门 AI 教程与技术干货 Top {len(posts)}（{date_str}）"
+        html_body = build_email_html(posts, date_str)
+        text_body = build_email_text(posts, date_str)
+
+        if args.dry_run:
+            preview_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview.html")
+            with open(preview_path, "w", encoding="utf-8") as f:
+                f.write(html_body)
+            print(f"[INFO] Dry-run 完成，已生成预览文件：{preview_path}")
+            print(json.dumps([asdict(p) for p in posts], ensure_ascii=False, indent=2))
+            return 0
+
+        send_email(subject, html_body, text_body)
+        return 0
+    except Exception as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        if not args.dry_run:
+            send_error_alert(str(exc))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
