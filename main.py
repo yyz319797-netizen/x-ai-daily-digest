@@ -729,20 +729,20 @@ def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> 
     sections_html: List[str] = []
     idx = 1
 
-    if tutorials:
-        t_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(tutorials))
-        idx += len(tutorials)
-        sections_html.append(
-            f'<h2 style="margin:18px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #2563eb;padding-left:10px;">一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>'
-            + t_cards
-        )
-
     if news:
         n_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(news))
         idx += len(news)
         sections_html.append(
-            f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #7e22ce;padding-left:10px;">二、今日 AI 最新前沿资讯（{len(news)} 条）</h2>'
+            f'<h2 style="margin:18px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #7e22ce;padding-left:10px;">一、今日 AI 最新前沿资讯（{len(news)} 条）</h2>'
             + n_cards
+        )
+
+    if tutorials:
+        t_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(tutorials))
+        idx += len(tutorials)
+        sections_html.append(
+            f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #2563eb;padding-left:10px;">二、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>'
+            + t_cards
         )
 
     online_banner = ""
@@ -764,7 +764,7 @@ def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> 
   <div style="max-width:680px;margin:0 auto;">
     <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#ffffff;border-radius:14px;padding:20px 22px;margin-bottom:16px;">
       <div style="font-size:12px;opacity:0.85;letter-spacing:0.5px;">DAILY X AI DIGEST</div>
-      <h1 style="margin:6px 0 6px 0;font-size:20px;">每日 X 热门中文 AI 教程（{len(tutorials)}）+ 前沿资讯（{len(news)}）</h1>
+      <h1 style="margin:6px 0 6px 0;font-size:20px;">每日 X AI 前沿资讯（{len(news)}）+ 热门中文教程（{len(tutorials)}）</h1>
       <div style="font-size:13px;opacity:0.9;">整理日期：{html.escape(date_str)}（北京时间） · 点击任意标题直达完整全文，无需下载</div>
     </div>
     {online_banner}
@@ -818,30 +818,30 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
 
     cards_html: List[str] = []
     idx = 1
-    if tutorials:
-        t_items = "".join(render_full_card(idx + i, p, "tutorial") for i, p in enumerate(tutorials))
-        idx += len(tutorials)
-        cards_html.append(f"""
-    <details class="section-group" data-section="tutorial">
-      <summary class="section-summary tutorial">
-        <span class="section-label">一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</span>
-        <span class="section-hint">点击展开今日内容 ▾</span>
-      </summary>
-      <div class="section-content">
-        {t_items}
-      </div>
-    </details>""")
     if news:
         n_items = "".join(render_full_card(idx + i, p, "news") for i, p in enumerate(news))
         idx += len(news)
         cards_html.append(f"""
     <details class="section-group" data-section="news">
       <summary class="section-summary news">
-        <span class="section-label">二、今日 AI 最新前沿资讯（{len(news)} 条）</span>
+        <span class="section-label">一、今日 AI 最新前沿资讯（{len(news)} 条）</span>
         <span class="section-hint">点击展开今日内容 ▾</span>
       </summary>
       <div class="section-content">
         {n_items}
+      </div>
+    </details>""")
+    if tutorials:
+        t_items = "".join(render_full_card(idx + i, p, "tutorial") for i, p in enumerate(tutorials))
+        idx += len(tutorials)
+        cards_html.append(f"""
+    <details class="section-group" data-section="tutorial">
+      <summary class="section-summary tutorial">
+        <span class="section-label">二、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        {t_items}
       </div>
     </details>""")
 
@@ -897,14 +897,14 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
   <div class="container">
     <div class="hero">
       <div class="hero-sub">DAILY X AI FULL-TEXT READER</div>
-      <h1>每日 X 热门中文 AI 教程（{len(tutorials)}）+ 前沿资讯（{len(news)}）</h1>
+      <h1>每日 X AI 前沿资讯（{len(news)}）+ 热门中文教程（{len(tutorials)}）</h1>
       <div class="hero-desc">整理日期：{html.escape(date_str)}（北京时间） · 点击任意标题展开/收起完整长文，绝无截断</div>
     </div>
     <div class="toolbar">
       <input id="searchBox" type="search" placeholder="搜索标题或正文关键词...">
       <button class="btn active" data-filter="all">全部 ({len(posts)})</button>
-      <button class="btn" data-filter="tutorial">教程干货 ({len(tutorials)})</button>
       <button class="btn" data-filter="news">前沿资讯 ({len(news)})</button>
+      <button class="btn" data-filter="tutorial">教程干货 ({len(tutorials)})</button>
       <button class="btn" id="expandAll">全部展开</button>
       <button class="btn" id="collapseAll">全部收起</button>
     </div>
