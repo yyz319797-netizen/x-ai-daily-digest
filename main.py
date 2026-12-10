@@ -288,6 +288,38 @@ def has_enough_chinese(text: str, min_chars: int = 12) -> bool:
     return len(re.findall(r"[\u4e00-\u9fff]", text)) >= min_chars
 
 
+def _extract_article_text(article: dict) -> tuple[str, str]:
+    """Extract title and full body text from fxtwitter X Article object."""
+    title = (article.get("title") or "").strip()
+    paragraphs: List[str] = []
+
+    content = article.get("content")
+    if isinstance(content, dict) and isinstance(content.get("blocks"), list):
+        for b in content["blocks"]:
+            if not isinstance(b, dict):
+                continue
+            txt = (b.get("text") or "").strip()
+            if not txt:
+                continue
+            btype = (b.get("type") or "").lower()
+            if "header" in btype:
+                paragraphs.append(f"【{txt}】")
+            elif "unordered-list" in btype:
+                paragraphs.append(f"• {txt}")
+            elif "ordered-list" in btype:
+                paragraphs.append(f"- {txt}")
+            else:
+                paragraphs.append(txt)
+    elif isinstance(content, str) and content.strip():
+        paragraphs.append(content.strip())
+
+    if not paragraphs and (article.get("preview_text") or "").strip():
+        paragraphs.append(article["preview_text"].strip())
+
+    body = "\n\n".join(paragraphs).strip()
+    return title, body
+
+
 def fetch_full_tweet_via_fxtwitter(url: str) -> Optional[dict]:
     """Fetch complete tweet/article text and real engagement metrics via public fxtwitter API."""
     m = re.search(r"x\.com/([^/]+)/status/(\d+)", url)
@@ -311,32 +343,29 @@ def fetch_full_tweet_via_fxtwitter(url: str) -> Optional[dict]:
         parts: List[str] = []
         title = ""
 
-        # If this is an X long-form Article, extract full article title & paragraphs
+        # 1) X Long-form Article
         article = tweet.get("article")
         if isinstance(article, dict):
-            title = (article.get("title") or "").strip()
-            if title:
-                parts.append(f"【长文】{title}")
-            content = article.get("content")
-            if isinstance(content, dict) and isinstance(content.get("blocks"), list):
-                block_texts = [
-                    (b.get("text") or "").strip()
-                    for b in content["blocks"]
-                    if isinstance(b, dict) and (b.get("text") or "").strip()
-                ]
-                if block_texts:
-                    parts.append("\n\n".join(block_texts))
-            elif (article.get("preview_text") or "").strip():
-                parts.append(article["preview_text"].strip())
+            title, article_body = _extract_article_text(article)
+            if article_body:
+                parts.append(article_body)
 
-        main_text = (tweet.get("text") or "").strip()
+        # 2) Note Tweet / full raw_text vs text (pick the longer one)
+        raw_text_obj = tweet.get("raw_text")
+        raw_text = (raw_text_obj.get("text") if isinstance(raw_text_obj, dict) else "") or ""
+        plain_text = (tweet.get("text") or "").strip()
+        main_text = raw_text.strip() if len(raw_text.strip()) >= len(plain_text) else plain_text
         if main_text and (not parts or main_text not in parts[0]):
-            parts.append(main_text)
+            parts.insert(0, main_text) if not parts else parts.append(main_text)
 
+        # 3) Quote tweet (if present)
         quote_tweet = tweet.get("quote")
-        if isinstance(quote_tweet, dict) and (quote_tweet.get("text") or "").strip():
-            q_author = (quote_tweet.get("author") or {}).get("screen_name", "")
-            parts.append(f"\n—— 引用 @{q_author} ——\n{quote_tweet['text'].strip()}")
+        if isinstance(quote_tweet, dict):
+            q_raw = quote_tweet.get("raw_text")
+            q_text = ((q_raw.get("text") if isinstance(q_raw, dict) else "") or quote_tweet.get("text") or "").strip()
+            if q_text:
+                q_author = (quote_tweet.get("author") or {}).get("screen_name", "")
+                parts.append(f"—— 引用 @{q_author} ——\n{q_text}")
 
         full_text = "\n\n".join(p for p in parts if p).strip()
         author = tweet.get("author") or {}
@@ -361,19 +390,54 @@ def fetch_full_tweet_via_fxtwitter(url: str) -> Optional[dict]:
         return None
 
 
-def fetch_via_tavily(api_key: str, limit: int = 10) -> List[Post]:
-    print("[INFO] 正在通过 Tavily API 检索 X 热门中文 AI 教程与技术干货...")
-    queries = [
-        "AI 教程 保姆级 手把手 实战 工作流",
-        "Claude Cursor Agent 教程 指南 开源 技巧",
-        "大模型 AI 编程 Skill MCP 提示词 干货 实测",
-        "AI 工具 自动化 部署 源码 完整教程",
-    ]
+def enrich_short_posts_via_tavily_extract(api_key: str, posts: List[Post]) -> None:
+    """Use Tavily Extract API to retrieve deeper full text for posts that still look truncated."""
+    short_posts = [p for p in posts if len(p.text.strip()) < 260]
+    if not short_posts:
+        return
+    urls = [p.url for p in short_posts[:15]]
+    try:
+        resp = requests.post(
+            "https://api.tavily.com/extract",
+            json={
+                "api_key": api_key,
+                "urls": urls,
+                "extract_depth": "advanced",
+            },
+            timeout=35,
+        )
+        if resp.status_code != 200:
+            return
+        extracted_map = {}
+        for item in resp.json().get("results", []):
+            u = (item.get("url") or "").replace("https://twitter.com/", "https://x.com/").split("?")[0]
+            rc = (item.get("raw_content") or "").strip()
+            if u and rc:
+                extracted_map[u] = rc
+        upgraded = 0
+        for p in short_posts:
+            rc = extracted_map.get(p.url, "")
+            if rc and len(rc) > len(p.text) + 60:
+                p.text = rc
+                upgraded += 1
+        if upgraded:
+            print(f"[INFO] Tavily Extract 为 {upgraded} 条较短帖子补全了更完整的正文")
+    except Exception as exc:
+        print(f"[WARN] Tavily Extract 补全跳过：{exc}")
+
+
+def _fetch_tavily_category(
+    api_key: str,
+    queries: List[str],
+    limit: int,
+    category_label: str,
+    exclude_urls: set[str],
+) -> List[Post]:
     posts_by_url: dict[str, Post] = {}
 
     def run_pass(time_range: str, require_chinese: bool) -> None:
         for q in queries:
-            if len(posts_by_url) >= limit * 2:
+            if len(posts_by_url) >= max(limit * 2, limit + 8):
                 return
             resp = requests.post(
                 "https://api.tavily.com/search",
@@ -391,19 +455,18 @@ def fetch_via_tavily(api_key: str, limit: int = 10) -> List[Post]:
             )
             resp.raise_for_status()
             results = resp.json().get("results", [])
-            print(f"[DEBUG] Tavily ({time_range}) 返回 {len(results)} 条候选结果")
+            print(f"[DEBUG] [{category_label}] Tavily ({time_range}) 返回 {len(results)} 条候选结果")
             for r in results:
                 raw_url = (r.get("url") or "").strip()
                 if not raw_url:
                     continue
                 url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
-                if "/status/" not in url or url in posts_by_url:
+                if "/status/" not in url or url in posts_by_url or url in exclude_urls:
                     continue
 
                 title_raw = (r.get("title") or "").strip()
                 raw_content = (r.get("raw_content") or "").strip()
                 snippet = (r.get("content") or title_raw).strip()
-                # Prefer longer clean text
                 best_text = raw_content if (raw_content and len(raw_content) > len(snippet)) else snippet
 
                 if require_chinese and not has_enough_chinese(f"{title_raw} {best_text}"):
@@ -418,23 +481,26 @@ def fetch_via_tavily(api_key: str, limit: int = 10) -> List[Post]:
                     url=url,
                     created_at="近 24 小时" if time_range == "day" else "近期热门",
                     text=best_text,
+                    category=category_label,
                 )
 
-    # 优先抓取近 24 小时内的中文推文，不足时用近一周中文高热教程补足
     run_pass("day", require_chinese=True)
     if len(posts_by_url) < limit:
         run_pass("week", require_chinese=True)
     if len(posts_by_url) < limit:
         run_pass("week", require_chinese=False)
 
-    # 通过 fxtwitter 拉取完整正文、长文内容与真实互动数据
     enriched_posts: List[Post] = []
     full_ok = 0
     for p in posts_by_url.values():
         fx = fetch_full_tweet_via_fxtwitter(p.url)
         if fx:
-            if fx.get("text"):
-                p.text = fx["text"]
+            fx_text = (fx.get("text") or "").strip()
+            # 只有当 fxtwitter 返回的正文更完整或原文本身较短时才替换，避免用短导语覆盖完整长文
+            if fx_text and (len(fx_text) >= len(p.text) * 0.8 or len(p.text) < 200):
+                p.text = fx_text
+                full_ok += 1
+            elif fx_text:
                 full_ok += 1
             if fx.get("title"):
                 p.title = fx["title"]
@@ -451,15 +517,55 @@ def fetch_via_tavily(api_key: str, limit: int = 10) -> List[Post]:
             p.views = fx.get("views", 0)
         enriched_posts.append(p)
 
-    # 再次优先保留中文帖子，并按真实互动热度降序排列
     chinese_posts = [p for p in enriched_posts if has_enough_chinese(p.text, min_chars=12)]
     other_posts = [p for p in enriched_posts if p not in chinese_posts]
     chinese_posts.sort(key=lambda p: (p.score, len(p.text)), reverse=True)
     other_posts.sort(key=lambda p: (p.score, len(p.text)), reverse=True)
-    final_posts = (chinese_posts + other_posts)[:limit]
+    selected = (chinese_posts + other_posts)[:limit]
 
-    print(f"[INFO] Tavily 共整理出 {len(final_posts)} 条 X 帖子（其中中文 {len([p for p in final_posts if has_enough_chinese(p.text, 12)])} 条，完整正文拉取成功 {full_ok} 条）")
-    return final_posts
+    enrich_short_posts_via_tavily_extract(api_key, selected)
+
+    print(
+        f"[INFO] [{category_label}] 共选出 {len(selected)} 条"
+        f"（中文 {len([p for p in selected if has_enough_chinese(p.text, 12)])} 条，"
+        f"fxtwitter 完整正文 {full_ok} 条，平均字数 {int(sum(len(p.text) for p in selected) / max(len(selected), 1))}）"
+    )
+    return selected
+
+
+def fetch_via_tavily(api_key: str, tutorial_limit: int = 15, news_limit: int = 5) -> List[Post]:
+    print(f"[INFO] 正在通过 Tavily API 检索 X 今日热门：{tutorial_limit} 条中文 AI 教程/干货 + {news_limit} 条 AI 前沿资讯...")
+    tutorial_queries = [
+        "AI 教程 保姆级 手把手 实战 工作流",
+        "Claude Cursor Agent 教程 指南 开源 技巧",
+        "大模型 AI 编程 Skill MCP 提示词 干货 实测",
+        "AI 工具 自动化 部署 源码 完整教程",
+        "AI 视频 绘图 ComfyUI 提示词 实操 经验分享",
+    ]
+    news_queries = [
+        "AI 最新 资讯 重磅 发布 开源 模型 突破",
+        "OpenAI Anthropic Claude Gemini DeepSeek 最新 官宣 发布",
+        "人工智能 前沿 论文 新架构 行业动态 重大更新",
+    ]
+
+    seen_urls: set[str] = set()
+    tutorials = _fetch_tavily_category(
+        api_key=api_key,
+        queries=tutorial_queries,
+        limit=tutorial_limit,
+        category_label="AI 教程与干货",
+        exclude_urls=seen_urls,
+    )
+    seen_urls.update(p.url for p in tutorials)
+
+    news = _fetch_tavily_category(
+        api_key=api_key,
+        queries=news_queries,
+        limit=news_limit,
+        category_label="AI 前沿资讯",
+        exclude_urls=seen_urls,
+    )
+    return tutorials + news
 
 
 # ---------------------------------------------------------------------------
@@ -470,9 +576,9 @@ def _default_title_and_fulltext(posts: List[Post]) -> None:
         if not p.title:
             non_empty = [line.strip() for line in p.text.splitlines() if line.strip()]
             first_line = non_empty[0] if non_empty else "AI 中文教程与技术分享"
-            p.title = first_line[:52] + ("..." if len(first_line) > 52 else "")
-        # 完整展示正文，不截断（超长 X Article 保留前 6000 字避免邮件过大）
-        p.summary = p.text[:6000] + ("\n\n（原文超长，完整长文请点击下方链接查看）" if len(p.text) > 6000 else "")
+            p.title = first_line[:56] + ("..." if len(first_line) > 56 else "")
+        # 完整展示正文，保留高达 25,000 字
+        p.summary = p.text[:25000] + ("\n\n（原文超长，完整内容请点击下方链接查看）" if len(p.text) > 25000 else "")
 
 
 def enrich_with_llm(posts: List[Post]) -> List[Post]:
@@ -538,27 +644,29 @@ def format_html_body_text(raw: str) -> str:
     return linked.replace("\n", "<br>")
 
 
-def build_email_html(posts: List[Post], date_str: str) -> str:
-    cards = []
-    for idx, p in enumerate(posts, 1):
-        stats_parts = []
-        if p.likes:
-            stats_parts.append(f"👍 {format_count(p.likes)}")
-        if p.reposts:
-            stats_parts.append(f"🔁 {format_count(p.reposts)}")
-        if p.bookmarks:
-            stats_parts.append(f"🔖 {format_count(p.bookmarks)}")
-        if p.views:
-            stats_parts.append(f"👀 {format_count(p.views)}")
-        stats_line = " &nbsp;·&nbsp; ".join(stats_parts) if stats_parts else "热门精选"
+def _render_card_html(idx: int, p: Post) -> str:
+    stats_parts = []
+    if p.likes:
+        stats_parts.append(f"👍 {format_count(p.likes)}")
+    if p.reposts:
+        stats_parts.append(f"🔁 {format_count(p.reposts)}")
+    if p.bookmarks:
+        stats_parts.append(f"🔖 {format_count(p.bookmarks)}")
+    if p.views:
+        stats_parts.append(f"👀 {format_count(p.views)}")
+    stats_line = " &nbsp;·&nbsp; ".join(stats_parts) if stats_parts else "热门精选"
 
-        body_html = format_html_body_text(p.summary or p.text)
-        cards.append(f"""
+    is_news = "资讯" in (p.category or "")
+    badge_bg = "#f3e8ff" if is_news else "#eff6ff"
+    badge_fg = "#7e22ce" if is_news else "#1d4ed8"
+    body_html = format_html_body_text(p.summary or p.text)
+
+    return f"""
         <details style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;margin-bottom:12px;overflow:hidden;">
           <summary style="cursor:pointer;padding:15px 18px;outline:none;list-style:none;">
             <div style="margin-bottom:6px;">
               <span style="display:inline-block;background:#111827;color:#ffffff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;margin-right:6px;">#{idx}</span>
-              <span style="display:inline-block;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;">{html.escape(p.category)}</span>
+              <span style="display:inline-block;background:{badge_bg};color:{badge_fg};font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;">{html.escape(p.category)}</span>
               <span style="color:#6b7280;font-size:12px;margin-left:8px;">{html.escape(p.created_at)}</span>
               <span style="float:right;color:#2563eb;font-size:12px;font-weight:600;">点击展开全文 ▾</span>
             </div>
@@ -577,19 +685,43 @@ def build_email_html(posts: List[Post], date_str: str) -> str:
             </div>
           </div>
         </details>
-        """)
+        """
+
+
+def build_email_html(posts: List[Post], date_str: str) -> str:
+    tutorials = [p for p in posts if "资讯" not in (p.category or "")]
+    news = [p for p in posts if "资讯" in (p.category or "")]
+
+    sections_html: List[str] = []
+    idx = 1
+
+    if tutorials:
+        sections_html.append(
+            f'<h2 style="margin:18px 0 12px 2px;font-size:17px;color:#0f172a;border-left:4px solid #2563eb;padding-left:10px;">一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>'
+        )
+        for p in tutorials:
+            sections_html.append(_render_card_html(idx, p))
+            idx += 1
+
+    if news:
+        sections_html.append(
+            f'<h2 style="margin:26px 0 12px 2px;font-size:17px;color:#0f172a;border-left:4px solid #7e22ce;padding-left:10px;">二、今日 AI 最新前沿资讯（{len(news)} 条）</h2>'
+        )
+        for p in news:
+            sections_html.append(_render_card_html(idx, p))
+            idx += 1
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><title>每日 X 热门 AI 教程与技术干货</title></head>
+<head><meta charset="utf-8"><title>每日 X 热门中文 AI 教程与前沿资讯</title></head>
 <body style="margin:0;padding:24px 12px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
   <div style="max-width:680px;margin:0 auto;">
     <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#ffffff;border-radius:14px;padding:22px 24px;margin-bottom:20px;">
       <div style="font-size:12px;opacity:0.85;letter-spacing:0.5px;">DAILY X AI DIGEST</div>
-      <h1 style="margin:6px 0 6px 0;font-size:22px;">每日 X 热门中文 AI 教程与技术干货 Top {len(posts)}</h1>
+      <h1 style="margin:6px 0 6px 0;font-size:21px;">每日 X 热门中文 AI 教程（{len(tutorials)}）+ 前沿资讯（{len(news)}）</h1>
       <div style="font-size:13px;opacity:0.9;">整理日期：{html.escape(date_str)}（北京时间） · 点击任意标题即可展开/收起完整长文</div>
     </div>
-    {''.join(cards)}
+    {''.join(sections_html)}
     <div style="text-align:center;color:#9ca3af;font-size:12px;margin-top:20px;">
       本邮件由 GitHub Actions 定时任务自动生成并发送，无需打开本机或 Antigravity。
     </div>
@@ -669,11 +801,17 @@ def send_error_alert(error_msg: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="每日 X 热门 AI 教程与技术干货邮件推送")
-    parser.add_argument("--limit", type=int, default=10, help="抓取条数，默认 10")
+    parser = argparse.ArgumentParser(description="每日 X 热门 AI 教程与前沿资讯邮件推送")
+    parser.add_argument("--tutorials", type=int, default=15, help="AI 教程/干货条数，默认 15")
+    parser.add_argument("--news", type=int, default=5, help="AI 前沿资讯条数，默认 5")
+    parser.add_argument("--limit", type=int, default=0, help="兼容旧参数：若指定则按总数抓取")
     parser.add_argument("--dry-run", action="store_true", help="仅生成本地 preview.html，不发送真实邮件")
     parser.add_argument("--demo", action="store_true", help="使用示例数据测试 HTML 渲染与邮件格式")
     args = parser.parse_args()
+
+    tutorial_limit = args.tutorials
+    news_limit = args.news
+    total_limit = args.limit if args.limit > 0 else (tutorial_limit + news_limit)
 
     date_str = now_beijing().strftime("%Y-%m-%d")
 
@@ -690,20 +828,38 @@ def main() -> int:
                     reposts=230,
                     bookmarks=980,
                     views=85000,
-                    category="AI 教程",
+                    category="AI 教程与干货",
                     title="使用 MCP Server 搭建全自动 AI 编程 Agent 工作流完整指南",
-                    summary="这是一条演示数据，用于验证邮件排版与发送流程是否正常。",
-                )
+                    summary="这是一条演示教程数据，用于验证折叠卡片与完整长文渲染效果。",
+                ),
+                Post(
+                    author_name="Demo News",
+                    handle="@demo_news",
+                    url="https://x.com/demo_news/status/1234567891",
+                    created_at="12-10 11:00",
+                    text="AI frontier news demo.",
+                    likes=960,
+                    reposts=180,
+                    bookmarks=410,
+                    views=62000,
+                    category="AI 前沿资讯",
+                    title="新一代开源大模型正式发布，长上下文推理效率翻倍",
+                    summary="这是一条演示前沿资讯数据，用于验证第二板块展示效果。",
+                ),
             ]
         elif os.getenv("X_BEARER_TOKEN", "").strip():
-            posts = fetch_via_x_api(os.environ["X_BEARER_TOKEN"].strip(), limit=args.limit)
+            posts = fetch_via_x_api(os.environ["X_BEARER_TOKEN"].strip(), limit=total_limit)
         elif os.getenv("TAVILY_API_KEY", "").strip():
-            posts = fetch_via_tavily(os.environ["TAVILY_API_KEY"].strip(), limit=args.limit)
+            posts = fetch_via_tavily(
+                os.environ["TAVILY_API_KEY"].strip(),
+                tutorial_limit=tutorial_limit,
+                news_limit=news_limit,
+            )
         elif os.getenv("X_AUTH_TOKEN", "").strip() and os.getenv("X_CT0", "").strip():
             posts = fetch_via_playwright(
                 os.environ["X_AUTH_TOKEN"].strip(),
                 os.environ["X_CT0"].strip(),
-                limit=args.limit,
+                limit=total_limit,
             )
         else:
             raise RuntimeError(
