@@ -732,30 +732,18 @@ def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> 
     if tutorials:
         t_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(tutorials))
         idx += len(tutorials)
-        sections_html.append(f"""
-    <details style="background:#ffffff;border:1px solid #dbeafe;border-radius:12px;margin-bottom:14px;">
-      <summary style="cursor:pointer;padding:15px 18px;list-style:none;outline:none;font-size:16px;font-weight:700;color:#0f172a;border-left:4px solid #2563eb;border-radius:12px;">
-        <span>一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</span>
-        <span style="float:right;color:#2563eb;font-size:12px;font-weight:600;">点击展开 ▾</span>
-      </summary>
-      <div style="padding:8px 12px 12px 12px;border-top:1px solid #eff6ff;background:#f8fafc;">
-        {t_cards}
-      </div>
-    </details>""")
+        sections_html.append(
+            f'<h2 style="margin:18px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #2563eb;padding-left:10px;">一、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>'
+            + t_cards
+        )
 
     if news:
         n_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(news))
         idx += len(news)
-        sections_html.append(f"""
-    <details style="background:#ffffff;border:1px solid #e9d5ff;border-radius:12px;margin-bottom:14px;">
-      <summary style="cursor:pointer;padding:15px 18px;list-style:none;outline:none;font-size:16px;font-weight:700;color:#0f172a;border-left:4px solid #7e22ce;border-radius:12px;">
-        <span>二、今日 AI 最新前沿资讯（{len(news)} 条）</span>
-        <span style="float:right;color:#7e22ce;font-size:12px;font-weight:600;">点击展开 ▾</span>
-      </summary>
-      <div style="padding:8px 12px 12px 12px;border-top:1px solid #faf5ff;background:#f8fafc;">
-        {n_cards}
-      </div>
-    </details>""")
+        sections_html.append(
+            f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #7e22ce;padding-left:10px;">二、今日 AI 最新前沿资讯（{len(news)} 条）</h2>'
+            + n_cards
+        )
 
     online_banner = ""
     if reader_url:
