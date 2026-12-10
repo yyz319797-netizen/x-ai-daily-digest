@@ -284,37 +284,63 @@ def fetch_via_playwright(auth_token: str, ct0: str, limit: int = 10) -> List[Pos
 def fetch_via_tavily(api_key: str, limit: int = 10) -> List[Post]:
     print("[INFO] 正在通过 Tavily API 检索 X 近 24 小时 AI 教程与技术干货...")
     queries = [
-        "site:x.com AI tutorial OR guide OR workflow OR github open source",
-        "site:x.com AI 教程 OR 指南 OR 工作流 OR 开源 Agent Claude Gemini",
+        "AI tutorial guide workflow open source github Claude Cursor Gemini Agent",
+        "AI 教程 指南 工作流 开源 实战 Agent Claude Gemini",
     ]
     posts_by_url: dict[str, Post] = {}
-    for q in queries:
-        resp = requests.post(
-            "https://api.tavily.com/search",
-            json={
-                "api_key": api_key,
-                "query": q,
-                "topic": "general",
-                "days": 1,
-                "max_results": 10,
-            },
-            timeout=30,
-        )
-        resp.raise_for_status()
-        for r in resp.json().get("results", []):
-            url = r.get("url", "")
-            if "/status/" not in url or url in posts_by_url:
-                continue
-            m = re.search(r"x\.com/([^/]+)/status/", url)
-            handle = f"@{m.group(1)}" if m else ""
-            posts_by_url[url] = Post(
-                author_name=r.get("title", handle or "X 用户")[:40],
-                handle=handle,
-                url=url,
-                created_at="近 24 小时",
-                text=(r.get("content") or r.get("title") or "").strip(),
-            )
 
+    def run_pass(time_range: str, require_status: bool) -> None:
+        for q in queries:
+            if len(posts_by_url) >= limit:
+                return
+            resp = requests.post(
+                "https://api.tavily.com/search",
+                json={
+                    "api_key": api_key,
+                    "query": q,
+                    "topic": "general",
+                    "search_depth": "advanced",
+                    "time_range": time_range,
+                    "include_domains": ["x.com", "twitter.com"],
+                    "max_results": 10,
+                },
+                timeout=30,
+            )
+            resp.raise_for_status()
+            results = resp.json().get("results", [])
+            print(f"[DEBUG] Tavily ({time_range}) 返回 {len(results)} 条候选结果")
+            for r in results:
+                raw_url = (r.get("url") or "").strip()
+                if not raw_url:
+                    continue
+                url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
+                if require_status and "/status/" not in url:
+                    continue
+                if url in posts_by_url:
+                    continue
+                m = re.search(r"x\.com/([^/]+)/status/", url)
+                handle = f"@{m.group(1)}" if m else ""
+                title_raw = (r.get("title") or "").strip()
+                author_name = title_raw.split(" on X:")[0].split(" / X")[0][:40] if title_raw else (handle or "X 用户")
+                content = (r.get("content") or title_raw).strip()
+                posts_by_url[url] = Post(
+                    author_name=author_name,
+                    handle=handle,
+                    url=url,
+                    created_at="近 24 小时" if time_range == "day" else "近期热门",
+                    text=content,
+                )
+                if len(posts_by_url) >= limit:
+                    return
+
+    # 优先抓取近 24 小时内的推文链接，不足 10 条时自动用近一周高热度推文补足
+    run_pass("day", require_status=True)
+    if len(posts_by_url) < limit:
+        run_pass("week", require_status=True)
+    if len(posts_by_url) < limit:
+        run_pass("week", require_status=False)
+
+    print(f"[INFO] Tavily 共整理出 {len(posts_by_url)} 条 X 帖子")
     return list(posts_by_url.values())[:limit]
 
 
@@ -530,14 +556,14 @@ def main() -> int:
             ]
         elif os.getenv("X_BEARER_TOKEN", "").strip():
             posts = fetch_via_x_api(os.environ["X_BEARER_TOKEN"].strip(), limit=args.limit)
+        elif os.getenv("TAVILY_API_KEY", "").strip():
+            posts = fetch_via_tavily(os.environ["TAVILY_API_KEY"].strip(), limit=args.limit)
         elif os.getenv("X_AUTH_TOKEN", "").strip() and os.getenv("X_CT0", "").strip():
             posts = fetch_via_playwright(
                 os.environ["X_AUTH_TOKEN"].strip(),
                 os.environ["X_CT0"].strip(),
                 limit=args.limit,
             )
-        elif os.getenv("TAVILY_API_KEY", "").strip():
-            posts = fetch_via_tavily(os.environ["TAVILY_API_KEY"].strip(), limit=args.limit)
         else:
             raise RuntimeError(
                 "未检测到任何数据源凭证。请在环境变量或 GitHub Secrets 中配置以下任一项：\n"
@@ -571,7 +597,6 @@ def main() -> int:
         if not args.dry_run:
             send_error_alert(str(exc))
         return 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
