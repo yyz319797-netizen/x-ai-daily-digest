@@ -6,6 +6,9 @@ on:
     - cron: '0 4 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   send-daily-digest:
     runs-on: ubuntu-latest
@@ -38,21 +41,37 @@ jobs:
             playwright install-deps chromium
           fi
 
-      - name: Fetch top 10 AI tutorials & send email
+      - name: Fetch 15 AI tutorials + 5 frontier news & build online reader
         env:
-          # 数据源（三选一即可）
           X_AUTH_TOKEN: ${{ secrets.X_AUTH_TOKEN }}
           X_CT0: ${{ secrets.X_CT0 }}
           X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
-          # 可选：大模型中文摘要（兼容 OpenAI / DeepSeek / Gemini 等）
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
           LLM_MODEL: ${{ secrets.LLM_MODEL }}
-          # 邮箱 SMTP 配置（必填）
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
-        run: python main.py --tutorials 15 --news 5
+        run: |
+          SITE_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          python main.py --tutorials 15 --news 5 --site-dir site --site-url "$SITE_URL" --payload-out /tmp/digest_payload.json --no-email
+
+      - name: Publish full-text reader to GitHub Pages (gh-pages)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
+          keep_files: true
+          commit_message: "chore: publish daily AI digest reader"
+
+      - name: Send lightweight digest email with direct online links
+        env:
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+        run: python main.py --send-payload /tmp/digest_payload.json
