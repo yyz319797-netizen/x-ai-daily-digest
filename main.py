@@ -867,14 +867,6 @@ def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> 
     sections_html: List[str] = []
     idx = 1
 
-    if watched:
-        w_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(watched))
-        idx += len(watched)
-        sections_html.append(
-            f'<h2 style="margin:18px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #d97706;padding-left:10px;">⭐ 特别关注博主今日更新（{len(watched)} 条）</h2>'
-            + w_cards
-        )
-
     if news:
         n_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(news))
         idx += len(news)
@@ -889,6 +881,14 @@ def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> 
         sections_html.append(
             f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #2563eb;padding-left:10px;">二、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>'
             + t_cards
+        )
+
+    if watched:
+        w_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(watched))
+        idx += len(watched)
+        sections_html.append(
+            f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #d97706;padding-left:10px;">三、⭐ 特别关注博主今日更新（{len(watched)} 条）</h2>'
+            + w_cards
         )
 
     online_banner = ""
@@ -965,19 +965,6 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
 
     cards_html: List[str] = []
     idx = 1
-    if watched:
-        w_items = "".join(render_full_card(idx + i, p, "watched") for i, p in enumerate(watched))
-        idx += len(watched)
-        cards_html.append(f"""
-    <details class="section-group" data-section="watched" open>
-      <summary class="section-summary watched">
-        <span class="section-label">⭐ 特别关注博主今日更新（{len(watched)} 条）</span>
-        <span class="section-hint">点击展开/收起 ▾</span>
-      </summary>
-      <div class="section-content">
-        {w_items}
-      </div>
-    </details>""")
     if news:
         n_items = "".join(render_full_card(idx + i, p, "news") for i, p in enumerate(news))
         idx += len(news)
@@ -1002,6 +989,19 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
       </summary>
       <div class="section-content">
         {t_items}
+      </div>
+    </details>""")
+    if watched:
+        w_items = "".join(render_full_card(idx + i, p, "watched") for i, p in enumerate(watched))
+        idx += len(watched)
+        cards_html.append(f"""
+    <details class="section-group" data-section="watched">
+      <summary class="section-summary watched">
+        <span class="section-label">三、⭐ 特别关注博主今日更新（{len(watched)} 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        {w_items}
       </div>
     </details>""")
 
