@@ -60,6 +60,30 @@ jobs:
           SITE_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
           python main.py --tutorials 15 --news 10 --site-dir site --site-url "$SITE_URL" --payload-out /tmp/digest_payload.json --no-email
 
+      - name: Update historical dates.json archive index
+        run: |
+          python - << 'EOF'
+          import json, os, re, urllib.request
+          from datetime import datetime, timedelta, timezone
+          site_dir = "site"
+          os.makedirs(site_dir, exist_ok=True)
+          today = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+          dates = {today}
+          url = f"https://{os.environ['GITHUB_REPOSITORY_OWNER']}.github.io/{os.environ['GITHUB_REPOSITORY'].split('/')[-1]}/dates.json"
+          try:
+              with urllib.request.urlopen(url, timeout=10) as resp:
+                  old = json.loads(resp.read().decode("utf-8"))
+                  if isinstance(old, list):
+                      for d in old:
+                          if isinstance(d, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+                              dates.add(d)
+          except Exception:
+              pass
+          with open(os.path.join(site_dir, "dates.json"), "w", encoding="utf-8") as f:
+              json.dump(sorted(dates, reverse=True), f, ensure_ascii=False, indent=2)
+          print("[INFO] dates.json updated:", sorted(dates, reverse=True))
+          EOF
+
       - name: Publish full-text reader to GitHub Pages (gh-pages)
         uses: peaceiris/actions-gh-pages@v4
         with:
