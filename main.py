@@ -68,7 +68,7 @@ class Post:
 
     @property
     def score(self) -> int:
-        return self.likes + self.reposts * 2 + self.bookmarks * 2
+        return self.likes * 3 + self.reposts * 4 + self.bookmarks * 4 + (self.views // 500)
 
 
 def parse_compact_number(raw: str) -> int:
@@ -414,6 +414,7 @@ def fetch_full_tweet_via_fxtwitter(url: str) -> Optional[dict]:
             "text": full_text,
             "is_article": bool(isinstance(article, dict) and article),
             "created_at": created_at,
+            "created_ts": int(created_ts) if created_ts else 0,
             "likes": int(tweet.get("likes") or 0),
             "reposts": int(tweet.get("retweets") or 0),
             "replies": int(tweet.get("replies") or 0),
@@ -488,13 +489,16 @@ def _fetch_tavily_category(
     exclude_urls: set[str],
     min_chinese_chars: int = 40,
     require_major_model: bool = False,
+    max_age_hours: int = 48,
 ) -> List[Post]:
     candidate_urls: list[str] = []
     seen_local: set[str] = set()
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    cutoff_ts = now_ts - max_age_hours * 3600
 
     def discover(time_range: str) -> None:
         for q in queries:
-            if len(candidate_urls) >= max(limit * 4, 30):
+            if len(candidate_urls) >= max(limit * 5, 45):
                 return
             resp = requests.post(
                 "https://api.tavily.com/search",
@@ -523,13 +527,14 @@ def _fetch_tavily_category(
                 seen_local.add(url)
                 candidate_urls.append(url)
 
-    # 先找近 24 小时，候选不足则扩展到近一周
+    # 先找近 24 小时，候选不足则扩展检索近一周（后续会按真实发布时间戳严格限制在今昨两天内）
     discover("day")
-    if len(candidate_urls) < limit * 2:
+    if len(candidate_urls) < limit * 3:
         discover("week")
 
     # 统一通过 fxtwitter 拉取干净的完整正文（拒绝 Tavily 网页杂乱 HTML）
-    clean_posts: List[Post] = []
+    fresh_posts: List[Post] = []
+    older_backup: List[Post] = []
     for url in candidate_urls:
         fx = fetch_full_tweet_via_fxtwitter(url)
         if not fx:
@@ -557,25 +562,124 @@ def _fetch_tavily_category(
             title=fx.get("title") or "",
         )
         p.title = make_clean_title(p)
-        clean_posts.append(p)
 
-    # 优先按互动热度排序，其次按正文完整度排序
-    clean_posts.sort(key=lambda p: (p.score, len(p.text)), reverse=True)
-    selected = clean_posts[:limit]
+        created_ts = int(fx.get("created_ts") or 0)
+        if created_ts == 0 or created_ts >= cutoff_ts:
+            fresh_posts.append(p)
+        else:
+            older_backup.append(p)
+
+    # 按综合热度（点赞/转发/收藏/浏览量）降序排序
+    fresh_posts.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
+    older_backup.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
+    selected = fresh_posts[:limit]
+    if len(selected) < limit:
+        selected.extend(older_backup[: limit - len(selected)])
 
     avg_len = int(sum(len(p.text) for p in selected) / max(len(selected), 1))
     print(
-        f"[INFO] [{category_label}] 候选 {len(candidate_urls)} 条 -> 清洗后 {len(clean_posts)} 条 -> 选出 {len(selected)} 条"
+        f"[INFO] [{category_label}] 候选 {len(candidate_urls)} 条 -> 48小时内合格 {len(fresh_posts)} 条 -> 选出 {len(selected)} 条"
         f"（全部为干净中文正文，平均字数 {avg_len}）"
     )
     for i, p in enumerate(selected, 1):
-        tail = p.text.replace("\n", " ")[-24:]
-        print(f"[AUDIT] {category_label} #{i}: {p.title} | {len(p.text)}字 | 👍{p.likes} | 结尾: ...{tail}")
+        print(f"[AUDIT] {category_label} #{i}: {p.title} | {p.created_at} | {len(p.text)}字 | 👍{p.likes} 👀{p.views}")
     return selected
 
 
-def fetch_via_tavily(api_key: str, tutorial_limit: int = 15, news_limit: int = 5) -> List[Post]:
-    print(f"[INFO] 正在通过 Tavily + fxtwitter 检索：{tutorial_limit} 条中文 AI 教程/干货 + {news_limit} 条主流大模型前沿资讯...")
+def fetch_watched_accounts(
+    api_key: str,
+    handles: List[str],
+    exclude_urls: set[str],
+    max_age_hours: int = 36,
+) -> List[Post]:
+    """Fetch recent posts (last 36h) from user-specified X blogger handles."""
+    cleaned_handles = [h.strip().lstrip("@") for h in handles if h.strip()]
+    if not cleaned_handles:
+        return []
+
+    print(f"[INFO] 正在检索特别关注博主的最新更新：{', '.join('@' + h for h in cleaned_handles)}")
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    cutoff_ts = now_ts - max_age_hours * 3600
+    watched_posts: List[Post] = []
+    seen_local: set[str] = set()
+
+    for handle in cleaned_handles:
+        try:
+            resp = requests.post(
+                "https://api.tavily.com/search",
+                json={
+                    "api_key": api_key,
+                    "query": f"x.com/{handle}/status",
+                    "topic": "general",
+                    "search_depth": "advanced",
+                    "time_range": "day",
+                    "include_domains": ["x.com", "twitter.com"],
+                    "include_raw_content": False,
+                    "max_results": 8,
+                },
+                timeout=30,
+            )
+            resp.raise_for_status()
+            results = resp.json().get("results", [])
+        except Exception as exc:
+            print(f"[WARN] 检索博主 @{handle} 失败：{exc}")
+            continue
+
+        for r in results:
+            raw_url = (r.get("url") or "").strip()
+            url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
+            if f"x.com/{handle.lower()}/status/" not in url.lower():
+                continue
+            if url in seen_local or url in exclude_urls:
+                continue
+            seen_local.add(url)
+
+            fx = fetch_full_tweet_via_fxtwitter(url)
+            if not fx:
+                continue
+            created_ts = int(fx.get("created_ts") or 0)
+            if created_ts and created_ts < cutoff_ts:
+                continue
+            text = clean_tweet_text(fx.get("text") or "")
+            if not text:
+                continue
+            p = Post(
+                author_name=fx.get("author_name") or f"@{handle}",
+                handle=fx.get("handle") or f"@{handle}",
+                url=url,
+                created_at=fx.get("created_at") or "今日更新",
+                text=text,
+                likes=fx.get("likes", 0),
+                reposts=fx.get("reposts", 0),
+                replies=fx.get("replies", 0),
+                bookmarks=fx.get("bookmarks", 0),
+                views=fx.get("views", 0),
+                category="特别关注博主",
+                title=fx.get("title") or "",
+            )
+            p.title = make_clean_title(p)
+            watched_posts.append(p)
+
+    watched_posts.sort(key=lambda p: (p.score, p.likes), reverse=True)
+    print(f"[INFO] [特别关注博主] 共抓到 {len(watched_posts)} 条近 {max_age_hours} 小时内的更新")
+    return watched_posts
+
+
+def fetch_via_tavily(
+    api_key: str,
+    tutorial_limit: int = 15,
+    news_limit: int = 10,
+    watch_handles: Optional[List[str]] = None,
+) -> List[Post]:
+    print(f"[INFO] 正在通过 Tavily + fxtwitter 检索：{news_limit} 条最新高热 AI 前沿资讯 + {tutorial_limit} 条中文 AI 教程/干货...")
+    news_queries = [
+        "Claude Anthropic 发布 更新 新模型 新功能",
+        "Gemini Google AI 发布 更新 新模型",
+        "ChatGPT OpenAI GPT 发布 更新 新模型",
+        "DeepSeek Qwen 通义 Kimi 大模型 发布 开源 最新",
+        "Grok xAI Llama Meta AI 发布 更新 模型",
+        "AI 大模型 重磅 发布 官宣 突破 最新消息",
+    ]
     tutorial_queries = [
         "AI 教程 保姆级 手把手 实战 工作流",
         "Claude Cursor Agent 教程 指南 开源 技巧",
@@ -584,24 +688,10 @@ def fetch_via_tavily(api_key: str, tutorial_limit: int = 15, news_limit: int = 5
         "AI 视频 绘图 ComfyUI 提示词 实操 经验分享",
         "OpenClaw Antigravity Claude Code 教程 实战",
     ]
-    news_queries = [
-        "Claude Anthropic 发布 更新 新模型 新功能",
-        "Gemini Google AI 发布 更新 新模型",
-        "ChatGPT OpenAI GPT 发布 更新 新模型",
-        "DeepSeek Grok Qwen 大模型 发布 开源 最新消息",
-    ]
 
     seen_urls: set[str] = set()
-    tutorials = _fetch_tavily_category(
-        api_key=api_key,
-        queries=tutorial_queries,
-        limit=tutorial_limit,
-        category_label="AI 教程与干货",
-        exclude_urls=seen_urls,
-        min_chinese_chars=45,
-        require_major_model=False,
-    )
-    seen_urls.update(p.url for p in tutorials)
+    watched = fetch_watched_accounts(api_key, watch_handles or [], exclude_urls=seen_urls)
+    seen_urls.update(p.url for p in watched)
 
     news = _fetch_tavily_category(
         api_key=api_key,
@@ -611,8 +701,21 @@ def fetch_via_tavily(api_key: str, tutorial_limit: int = 15, news_limit: int = 5
         exclude_urls=seen_urls,
         min_chinese_chars=25,
         require_major_model=True,
+        max_age_hours=48,
     )
-    return tutorials + news
+    seen_urls.update(p.url for p in news)
+
+    tutorials = _fetch_tavily_category(
+        api_key=api_key,
+        queries=tutorial_queries,
+        limit=tutorial_limit,
+        category_label="AI 教程与干货",
+        exclude_urls=seen_urls,
+        min_chinese_chars=45,
+        require_major_model=False,
+        max_age_hours=48,
+    )
+    return watched + news + tutorials
 
 
 # ---------------------------------------------------------------------------
@@ -693,15 +796,16 @@ def _render_digest_card_html(idx: int, p: Post, reader_url: str = "") -> str:
     stats_parts = []
     if p.likes:
         stats_parts.append(f"👍 {format_count(p.likes)}")
+    if p.views:
+        stats_parts.append(f"👀 {format_count(p.views)}")
     if p.reposts:
         stats_parts.append(f"🔁 {format_count(p.reposts)}")
-    if p.bookmarks:
-        stats_parts.append(f"🔖 {format_count(p.bookmarks)}")
     stats_line = " · ".join(stats_parts) if stats_parts else "热门精选"
 
     is_news = "资讯" in (p.category or "")
-    badge_bg = "#f3e8ff" if is_news else "#eff6ff"
-    badge_fg = "#7e22ce" if is_news else "#1d4ed8"
+    is_watched = "关注" in (p.category or "")
+    badge_bg = "#fef3c7" if is_watched else ("#f3e8ff" if is_news else "#eff6ff")
+    badge_fg = "#b45309" if is_watched else ("#7e22ce" if is_news else "#1d4ed8")
 
     article_href = f"{reader_url}#post-{idx}" if reader_url else p.url
 
@@ -723,11 +827,20 @@ def _render_digest_card_html(idx: int, p: Post, reader_url: str = "") -> str:
 
 def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> str:
     """Lightweight email body with direct click-to-read links to the online GitHub Pages reader."""
-    tutorials = [p for p in posts if "资讯" not in (p.category or "")]
+    watched = [p for p in posts if "关注" in (p.category or "")]
     news = [p for p in posts if "资讯" in (p.category or "")]
+    tutorials = [p for p in posts if p not in watched and p not in news]
 
     sections_html: List[str] = []
     idx = 1
+
+    if watched:
+        w_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(watched))
+        idx += len(watched)
+        sections_html.append(
+            f'<h2 style="margin:18px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #d97706;padding-left:10px;">⭐ 特别关注博主今日更新（{len(watched)} 条）</h2>'
+            + w_cards
+        )
 
     if news:
         n_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(news))
@@ -779,22 +892,23 @@ def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> 
 
 def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
     """Standalone interactive offline HTML reader with collapsible cards, search, filter, and 100% full text."""
-    tutorials = [p for p in posts if "资讯" not in (p.category or "")]
+    watched = [p for p in posts if "关注" in (p.category or "")]
     news = [p for p in posts if "资讯" in (p.category or "")]
+    tutorials = [p for p in posts if p not in watched and p not in news]
 
     def render_full_card(idx: int, p: Post, group: str) -> str:
         stats_parts = []
         if p.likes:
             stats_parts.append(f"👍 {format_count(p.likes)}")
+        if p.views:
+            stats_parts.append(f"👀 {format_count(p.views)}")
         if p.reposts:
             stats_parts.append(f"🔁 {format_count(p.reposts)}")
         if p.bookmarks:
             stats_parts.append(f"🔖 {format_count(p.bookmarks)}")
-        if p.views:
-            stats_parts.append(f"👀 {format_count(p.views)}")
         stats_line = " · ".join(stats_parts) if stats_parts else "热门精选"
 
-        badge_cls = "badge-news" if group == "news" else "badge-tutorial"
+        badge_cls = "badge-watched" if group == "watched" else ("badge-news" if group == "news" else "badge-tutorial")
         body_html = format_html_body_text(p.summary or p.text)
         return f"""
       <details id="post-{idx}" class="card" data-group="{group}">
@@ -818,6 +932,19 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
 
     cards_html: List[str] = []
     idx = 1
+    if watched:
+        w_items = "".join(render_full_card(idx + i, p, "watched") for i, p in enumerate(watched))
+        idx += len(watched)
+        cards_html.append(f"""
+    <details class="section-group" data-section="watched" open>
+      <summary class="section-summary watched">
+        <span class="section-label">⭐ 特别关注博主今日更新（{len(watched)} 条）</span>
+        <span class="section-hint">点击展开/收起 ▾</span>
+      </summary>
+      <div class="section-content">
+        {w_items}
+      </div>
+    </details>""")
     if news:
         n_items = "".join(render_full_card(idx + i, p, "news") for i, p in enumerate(news))
         idx += len(news)
@@ -869,8 +996,10 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
   .section-summary {{ cursor: pointer; padding: 16px 20px; list-style: none; outline: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 17px; font-weight: 700; color: #0f172a; border-left: 5px solid #2563eb; border-radius: 14px; }}
   .section-summary::-webkit-details-marker {{ display: none; }}
   .section-summary.news {{ border-left-color: #7e22ce; }}
+  .section-summary.watched {{ border-left-color: #d97706; }}
   .section-hint {{ font-size: 12px; font-weight: 600; color: #2563eb; white-space: nowrap; }}
   .section-summary.news .section-hint {{ color: #7e22ce; }}
+  .section-summary.watched .section-hint {{ color: #b45309; }}
   .section-group[open] > .section-summary .section-hint {{ color: #6b7280; }}
   .section-content {{ padding: 12px 14px 4px; border-top: 1px solid #f3f4f6; background: #f8fafc; border-radius: 0 0 14px 14px; }}
   .card {{ background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; margin-bottom: 12px; }}
@@ -881,6 +1010,7 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
   .badge {{ font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }}
   .badge-tutorial {{ background: #eff6ff; color: #1d4ed8; }}
   .badge-news {{ background: #f3e8ff; color: #7e22ce; }}
+  .badge-watched {{ background: #fef3c7; color: #b45309; }}
   .time {{ color: #6b7280; font-size: 12px; }}
   .toggle-hint {{ margin-left: auto; color: #2563eb; font-size: 12px; font-weight: 600; }}
   details[open] .toggle-hint {{ color: #6b7280; }}
@@ -1061,7 +1191,8 @@ def send_error_alert(error_msg: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="每日 X 热门 AI 教程与前沿资讯邮件推送")
     parser.add_argument("--tutorials", type=int, default=15, help="AI 教程/干货条数，默认 15")
-    parser.add_argument("--news", type=int, default=5, help="AI 前沿资讯条数，默认 5")
+    parser.add_argument("--news", type=int, default=10, help="AI 前沿资讯条数，默认 10")
+    parser.add_argument("--watch", type=str, default="", help="逗号分隔的特别关注 X 博主 @handle")
     parser.add_argument("--limit", type=int, default=0, help="兼容旧参数：若指定则按总数抓取")
     parser.add_argument("--site-dir", type=str, default="", help="输出 GitHub Pages 静态网页目录（如 site）")
     parser.add_argument("--site-url", type=str, default="", help="GitHub Pages 在线访问根 URL")
@@ -1119,10 +1250,13 @@ def main() -> int:
         elif os.getenv("X_BEARER_TOKEN", "").strip():
             posts = fetch_via_x_api(os.environ["X_BEARER_TOKEN"].strip(), limit=total_limit)
         elif os.getenv("TAVILY_API_KEY", "").strip():
+            watch_raw = args.watch.strip() or os.getenv("WATCH_ACCOUNTS", "").strip()
+            watch_handles = [h.strip() for h in re.split(r"[,，\s]+", watch_raw) if h.strip()] if watch_raw else []
             posts = fetch_via_tavily(
                 os.environ["TAVILY_API_KEY"].strip(),
                 tutorial_limit=tutorial_limit,
                 news_limit=news_limit,
+                watch_handles=watch_handles,
             )
         elif os.getenv("X_AUTH_TOKEN", "").strip() and os.getenv("X_CT0", "").strip():
             posts = fetch_via_playwright(
