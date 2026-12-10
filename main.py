@@ -840,7 +840,8 @@ def _render_digest_card_html(idx: int, p: Post, reader_url: str = "") -> str:
     badge_bg = "#fef3c7" if is_watched else ("#f3e8ff" if is_news else "#eff6ff")
     badge_fg = "#b45309" if is_watched else ("#7e22ce" if is_news else "#1d4ed8")
 
-    article_href = f"{reader_url}#post-{idx}" if reader_url else p.url
+    tid = extract_tweet_id(p.url) or str(idx)
+    article_href = f"{reader_url}?post={tid}#post-{tid}" if reader_url else p.url
 
     return f"""
         <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;padding:11px 14px;margin-bottom:8px;">
@@ -943,8 +944,9 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
 
         badge_cls = "badge-watched" if group == "watched" else ("badge-news" if group == "news" else "badge-tutorial")
         body_html = format_html_body_text(p.summary or p.text)
+        tid = extract_tweet_id(p.url) or str(idx)
         return f"""
-      <details id="post-{idx}" class="card" data-group="{group}">
+      <details id="post-{tid}" class="card" data-group="{group}">
         <summary class="card-summary">
           <div class="card-meta-top">
             <span class="rank">#{idx}</span>
@@ -1036,6 +1038,7 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
   .section-group[open] > .section-summary .section-hint {{ color: #6b7280; }}
   .section-content {{ padding: 12px 14px 4px; border-top: 1px solid #f3f4f6; background: #f8fafc; border-radius: 0 0 14px 14px; }}
   .card {{ background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; margin-bottom: 12px; }}
+  .card.focused {{ border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); }}
   .card-summary {{ cursor: pointer; padding: 15px 18px; list-style: none; outline: none; }}
   .card-summary::-webkit-details-marker {{ display: none; }}
   .card-meta-top {{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }}
@@ -1114,19 +1117,30 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
       sections.forEach(s => s.open = false);
     }});
 
-    function openFromHash() {{
-      if (location.hash && location.hash.startsWith('#post-')) {{
-        const target = document.querySelector(location.hash);
-        if (target && target.tagName === 'DETAILS') {{
-          const parentSection = target.closest('details.section-group');
-          if (parentSection) parentSection.open = true;
-          target.open = true;
+    function openTargetPost() {{
+      const params = new URLSearchParams(location.search);
+      const qPost = params.get('post');
+      let targetId = '';
+      if (qPost) {{
+        targetId = qPost.startsWith('post-') ? qPost : ('post-' + qPost);
+      }} else if (location.hash && location.hash.startsWith('#post-')) {{
+        targetId = location.hash.slice(1);
+      }}
+      if (!targetId) return;
+      const target = document.getElementById(targetId);
+      if (target && target.tagName === 'DETAILS') {{
+        const parentSection = target.closest('details.section-group');
+        if (parentSection) parentSection.open = true;
+        target.open = true;
+        cards.forEach(c => c.classList.remove('focused'));
+        target.classList.add('focused');
+        setTimeout(() => {{
           target.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
-        }}
+        }}, 120);
       }}
     }}
-    window.addEventListener('hashchange', openFromHash);
-    openFromHash();
+    window.addEventListener('hashchange', openTargetPost);
+    openTargetPost();
   </script>
 </body>
 </html>"""
