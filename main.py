@@ -390,40 +390,60 @@ def fetch_full_tweet_via_fxtwitter(url: str) -> Optional[dict]:
         return None
 
 
-def enrich_short_posts_via_tavily_extract(api_key: str, posts: List[Post]) -> None:
-    """Use Tavily Extract API to retrieve deeper full text for posts that still look truncated."""
-    short_posts = [p for p in posts if len(p.text.strip()) < 260]
-    if not short_posts:
-        return
-    urls = [p.url for p in short_posts[:15]]
-    try:
-        resp = requests.post(
-            "https://api.tavily.com/extract",
-            json={
-                "api_key": api_key,
-                "urls": urls,
-                "extract_depth": "advanced",
-            },
-            timeout=35,
-        )
-        if resp.status_code != 200:
-            return
-        extracted_map = {}
-        for item in resp.json().get("results", []):
-            u = (item.get("url") or "").replace("https://twitter.com/", "https://x.com/").split("?")[0]
-            rc = (item.get("raw_content") or "").strip()
-            if u and rc:
-                extracted_map[u] = rc
-        upgraded = 0
-        for p in short_posts:
-            rc = extracted_map.get(p.url, "")
-            if rc and len(rc) > len(p.text) + 60:
-                p.text = rc
-                upgraded += 1
-        if upgraded:
-            print(f"[INFO] Tavily Extract 为 {upgraded} 条较短帖子补全了更完整的正文")
-    except Exception as exc:
-        print(f"[WARN] Tavily Extract 补全跳过：{exc}")
+MAJOR_MODEL_KEYWORDS = (
+    "claude", "anthropic", "gemini", "openai", "chatgpt", "gpt-", "gpt4", "gpt5",
+    "deepseek", "grok", "xai", "qwen", "通义", "llama", "mistral", "kimi",
+    "minimax", "豆包", "sora", "veo", "cursor", "codex", "midjourney", "nano banana",
+)
+
+
+def is_major_model_news(text: str) -> bool:
+    low = (text or "").lower()
+    return any(kw in low for kw in MAJOR_MODEL_KEYWORDS)
+
+
+def clean_tweet_text(raw: str) -> str:
+    """Remove noisy trailing t.co shortlinks and excessive blank lines."""
+    if not raw:
+        return ""
+    text = raw.strip()
+    # Strip standalone t.co media links at the very end of the post
+    text = re.sub(r"(?:\s+https?://t\.co/[A-Za-z0-9]+)+\s*$", "", text).strip()
+    # Collapse 3+ consecutive newlines to 2
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text
+
+
+def make_clean_title(p: Post) -> str:
+    """Derive a clean, readable Chinese title from article title or post body."""
+    if p.title and p.title.strip().lower() not in {"post", "x", "tweet"}:
+        return p.title.strip()[:60]
+
+    for line in p.text.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        # Strip leading markdown / list symbols / quotes
+        s = re.sub(r"^[#>*\-•·\d.\s、]+", "", s).strip()
+        # Remove inline URLs from title candidate
+        s = re.sub(r"https?://\S+", "", s).strip()
+        if not s:
+            continue
+        if s.lower() in {"post", "posts", "x", "tweet", "thread", "conversation"}:
+            continue
+        if s.startswith("@") or s.startswith("#"):
+            continue
+        if len(s) < 6:
+            continue
+        if len(s) > 54:
+            # Prefer cutting at Chinese punctuation if available
+            cut = re.split(r"[。！？!?]", s)[0].strip()
+            if 10 <= len(cut) <= 54:
+                return cut
+            return s[:52] + "..."
+        return s
+
+    return f"{p.author_name} 的 AI 分享"
 
 
 def _fetch_tavily_category(
@@ -432,12 +452,15 @@ def _fetch_tavily_category(
     limit: int,
     category_label: str,
     exclude_urls: set[str],
+    min_chinese_chars: int = 40,
+    require_major_model: bool = False,
 ) -> List[Post]:
-    posts_by_url: dict[str, Post] = {}
+    candidate_urls: list[str] = []
+    seen_local: set[str] = set()
 
-    def run_pass(time_range: str, require_chinese: bool) -> None:
+    def discover(time_range: str) -> None:
         for q in queries:
-            if len(posts_by_url) >= max(limit * 2, limit + 8):
+            if len(candidate_urls) >= max(limit * 4, 30):
                 return
             resp = requests.post(
                 "https://api.tavily.com/search",
@@ -448,104 +471,89 @@ def _fetch_tavily_category(
                     "search_depth": "advanced",
                     "time_range": time_range,
                     "include_domains": ["x.com", "twitter.com"],
-                    "include_raw_content": True,
+                    "include_raw_content": False,
                     "max_results": 10,
                 },
                 timeout=30,
             )
             resp.raise_for_status()
             results = resp.json().get("results", [])
-            print(f"[DEBUG] [{category_label}] Tavily ({time_range}) 返回 {len(results)} 条候选结果")
+            print(f"[DEBUG] [{category_label}] Tavily ({time_range}) 发现 {len(results)} 条候选链接")
             for r in results:
                 raw_url = (r.get("url") or "").strip()
                 if not raw_url:
                     continue
                 url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
-                if "/status/" not in url or url in posts_by_url or url in exclude_urls:
+                if "/status/" not in url or url in seen_local or url in exclude_urls:
                     continue
+                seen_local.add(url)
+                candidate_urls.append(url)
 
-                title_raw = (r.get("title") or "").strip()
-                raw_content = (r.get("raw_content") or "").strip()
-                snippet = (r.get("content") or title_raw).strip()
-                best_text = raw_content if (raw_content and len(raw_content) > len(snippet)) else snippet
+    # 先找近 24 小时，候选不足则扩展到近一周
+    discover("day")
+    if len(candidate_urls) < limit * 2:
+        discover("week")
 
-                if require_chinese and not has_enough_chinese(f"{title_raw} {best_text}"):
-                    continue
+    # 统一通过 fxtwitter 拉取干净的完整正文（拒绝 Tavily 网页杂乱 HTML）
+    clean_posts: List[Post] = []
+    for url in candidate_urls:
+        fx = fetch_full_tweet_via_fxtwitter(url)
+        if not fx:
+            continue
+        text = clean_tweet_text(fx.get("text") or "")
+        if not text:
+            continue
+        if not has_enough_chinese(text, min_chars=min_chinese_chars):
+            continue
+        if require_major_model and not is_major_model_news(f"{fx.get('title', '')} {text}"):
+            continue
 
-                m = re.search(r"x\.com/([^/]+)/status/", url)
-                handle = f"@{m.group(1)}" if m else ""
-                author_name = title_raw.split(" on X:")[0].split(" / X")[0][:40] if title_raw else (handle or "X 用户")
-                posts_by_url[url] = Post(
-                    author_name=author_name,
-                    handle=handle,
-                    url=url,
-                    created_at="近 24 小时" if time_range == "day" else "近期热门",
-                    text=best_text,
-                    category=category_label,
-                )
+        p = Post(
+            author_name=fx.get("author_name") or fx.get("handle") or "X 用户",
+            handle=fx.get("handle") or "",
+            url=url,
+            created_at=fx.get("created_at") or "近期热门",
+            text=text,
+            likes=fx.get("likes", 0),
+            reposts=fx.get("reposts", 0),
+            replies=fx.get("replies", 0),
+            bookmarks=fx.get("bookmarks", 0),
+            views=fx.get("views", 0),
+            category=category_label,
+            title=fx.get("title") or "",
+        )
+        p.title = make_clean_title(p)
+        clean_posts.append(p)
 
-    run_pass("day", require_chinese=True)
-    if len(posts_by_url) < limit:
-        run_pass("week", require_chinese=True)
-    if len(posts_by_url) < limit:
-        run_pass("week", require_chinese=False)
+    # 优先按互动热度排序，其次按正文完整度排序
+    clean_posts.sort(key=lambda p: (p.score, len(p.text)), reverse=True)
+    selected = clean_posts[:limit]
 
-    enriched_posts: List[Post] = []
-    full_ok = 0
-    for p in posts_by_url.values():
-        fx = fetch_full_tweet_via_fxtwitter(p.url)
-        if fx:
-            fx_text = (fx.get("text") or "").strip()
-            # 只有当 fxtwitter 返回的正文更完整或原文本身较短时才替换，避免用短导语覆盖完整长文
-            if fx_text and (len(fx_text) >= len(p.text) * 0.8 or len(p.text) < 200):
-                p.text = fx_text
-                full_ok += 1
-            elif fx_text:
-                full_ok += 1
-            if fx.get("title"):
-                p.title = fx["title"]
-            if fx.get("author_name"):
-                p.author_name = fx["author_name"]
-            if fx.get("handle"):
-                p.handle = fx["handle"]
-            if fx.get("created_at"):
-                p.created_at = fx["created_at"]
-            p.likes = fx.get("likes", 0)
-            p.reposts = fx.get("reposts", 0)
-            p.replies = fx.get("replies", 0)
-            p.bookmarks = fx.get("bookmarks", 0)
-            p.views = fx.get("views", 0)
-        enriched_posts.append(p)
-
-    chinese_posts = [p for p in enriched_posts if has_enough_chinese(p.text, min_chars=12)]
-    other_posts = [p for p in enriched_posts if p not in chinese_posts]
-    chinese_posts.sort(key=lambda p: (p.score, len(p.text)), reverse=True)
-    other_posts.sort(key=lambda p: (p.score, len(p.text)), reverse=True)
-    selected = (chinese_posts + other_posts)[:limit]
-
-    enrich_short_posts_via_tavily_extract(api_key, selected)
-
+    avg_len = int(sum(len(p.text) for p in selected) / max(len(selected), 1))
     print(
-        f"[INFO] [{category_label}] 共选出 {len(selected)} 条"
-        f"（中文 {len([p for p in selected if has_enough_chinese(p.text, 12)])} 条，"
-        f"fxtwitter 完整正文 {full_ok} 条，平均字数 {int(sum(len(p.text) for p in selected) / max(len(selected), 1))}）"
+        f"[INFO] [{category_label}] 候选 {len(candidate_urls)} 条 -> 清洗后 {len(clean_posts)} 条 -> 选出 {len(selected)} 条"
+        f"（全部为干净中文正文，平均字数 {avg_len}）"
     )
+    for i, p in enumerate(selected[:5], 1):
+        print(f"[DEBUG]   示例标题 {i}: {p.title} ({len(p.text)}字, 👍{p.likes})")
     return selected
 
 
 def fetch_via_tavily(api_key: str, tutorial_limit: int = 15, news_limit: int = 5) -> List[Post]:
-    print(f"[INFO] 正在通过 Tavily API 检索 X 今日热门：{tutorial_limit} 条中文 AI 教程/干货 + {news_limit} 条 AI 前沿资讯...")
+    print(f"[INFO] 正在通过 Tavily + fxtwitter 检索：{tutorial_limit} 条中文 AI 教程/干货 + {news_limit} 条主流大模型前沿资讯...")
     tutorial_queries = [
         "AI 教程 保姆级 手把手 实战 工作流",
         "Claude Cursor Agent 教程 指南 开源 技巧",
         "大模型 AI 编程 Skill MCP 提示词 干货 实测",
         "AI 工具 自动化 部署 源码 完整教程",
         "AI 视频 绘图 ComfyUI 提示词 实操 经验分享",
+        "OpenClaw Antigravity Claude Code 教程 实战",
     ]
     news_queries = [
-        "AI 最新 资讯 重磅 发布 开源 模型 突破",
-        "OpenAI Anthropic Claude Gemini DeepSeek 最新 官宣 发布",
-        "人工智能 前沿 论文 新架构 行业动态 重大更新",
+        "Claude Anthropic 发布 更新 新模型 新功能",
+        "Gemini Google AI 发布 更新 新模型",
+        "ChatGPT OpenAI GPT 发布 更新 新模型",
+        "DeepSeek Grok Qwen 大模型 发布 开源 最新消息",
     ]
 
     seen_urls: set[str] = set()
@@ -555,6 +563,8 @@ def fetch_via_tavily(api_key: str, tutorial_limit: int = 15, news_limit: int = 5
         limit=tutorial_limit,
         category_label="AI 教程与干货",
         exclude_urls=seen_urls,
+        min_chinese_chars=45,
+        require_major_model=False,
     )
     seen_urls.update(p.url for p in tutorials)
 
@@ -564,6 +574,8 @@ def fetch_via_tavily(api_key: str, tutorial_limit: int = 15, news_limit: int = 5
         limit=news_limit,
         category_label="AI 前沿资讯",
         exclude_urls=seen_urls,
+        min_chinese_chars=25,
+        require_major_model=True,
     )
     return tutorials + news
 
@@ -573,10 +585,7 @@ def fetch_via_tavily(api_key: str, tutorial_limit: int = 15, news_limit: int = 5
 # ---------------------------------------------------------------------------
 def _default_title_and_fulltext(posts: List[Post]) -> None:
     for p in posts:
-        if not p.title:
-            non_empty = [line.strip() for line in p.text.splitlines() if line.strip()]
-            first_line = non_empty[0] if non_empty else "AI 中文教程与技术分享"
-            p.title = first_line[:56] + ("..." if len(first_line) > 56 else "")
+        p.title = make_clean_title(p)
         # 完整展示正文，保留高达 25,000 字
         p.summary = p.text[:25000] + ("\n\n（原文超长，完整内容请点击下方链接查看）" if len(p.text) > 25000 else "")
 
