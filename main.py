@@ -479,6 +479,7 @@ def make_clean_title(p: Post) -> str:
 
     return f"{p.author_name} 的 AI 分享"
 
+
 def _fetch_tavily_category(
     api_key: str,
     queries: List[str],
@@ -680,7 +681,7 @@ def format_html_body_text(raw: str) -> str:
     """Escape HTML, preserve line breaks, and make URLs clickable inside the email body."""
     escaped = html.escape(raw.strip())
     linked = re.sub(
-        r"(https?://[^\s<>\"']+)",
+        r"(https?://[^\s<>&\"']+)",
         r'<a href="\1" style="color:#2563eb;word-break:break-all;">\1</a>',
         escaped,
     )
@@ -688,7 +689,7 @@ def format_html_body_text(raw: str) -> str:
 
 
 def _render_digest_card_html(idx: int, p: Post, reader_url: str = "") -> str:
-    """Lightweight summary card for the email body with direct link to online full-text reader."""
+    """Compact title-only item for the email body with direct link to online full-text reader."""
     stats_parts = []
     if p.likes:
         stats_parts.append(f"👍 {format_count(p.likes)}")
@@ -696,39 +697,25 @@ def _render_digest_card_html(idx: int, p: Post, reader_url: str = "") -> str:
         stats_parts.append(f"🔁 {format_count(p.reposts)}")
     if p.bookmarks:
         stats_parts.append(f"🔖 {format_count(p.bookmarks)}")
-    if p.views:
-        stats_parts.append(f"👀 {format_count(p.views)}")
-    stats_line = " &nbsp;·&nbsp; ".join(stats_parts) if stats_parts else "热门精选"
+    stats_line = " · ".join(stats_parts) if stats_parts else "热门精选"
 
     is_news = "资讯" in (p.category or "")
     badge_bg = "#f3e8ff" if is_news else "#eff6ff"
     badge_fg = "#7e22ce" if is_news else "#1d4ed8"
 
-    preview_plain = re.sub(r"\s+", " ", (p.summary or p.text).strip())
-    preview = preview_plain[:150] + ("..." if len(preview_plain) > 150 else "")
-
     article_href = f"{reader_url}#post-{idx}" if reader_url else p.url
-    read_btn = (
-        f'<a href="{html.escape(article_href)}" style="color:#2563eb;text-decoration:none;font-weight:600;">在线展开完整全文 →</a> &nbsp;|&nbsp; '
-        if reader_url
-        else ""
-    )
 
     return f"""
-        <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px;margin-bottom:10px;">
-          <div style="margin-bottom:5px;">
-            <span style="display:inline-block;background:#111827;color:#ffffff;font-size:12px;font-weight:700;padding:2px 7px;border-radius:5px;margin-right:6px;">#{idx}</span>
-            <span style="display:inline-block;background:{badge_bg};color:{badge_fg};font-size:12px;font-weight:600;padding:2px 7px;border-radius:5px;">{html.escape(p.category)}</span>
-            <span style="color:#6b7280;font-size:12px;margin-left:8px;">{html.escape(p.created_at)} · 全文 {len(p.text):,} 字</span>
+        <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;padding:11px 14px;margin-bottom:8px;">
+          <div style="font-size:15px;font-weight:600;line-height:1.45;color:#111827;margin-bottom:4px;">
+            <span style="display:inline-block;background:#111827;color:#ffffff;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:middle;">#{idx}</span>
+            <span style="display:inline-block;background:{badge_bg};color:{badge_fg};font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:middle;">{html.escape(p.category)}</span>
+            <a href="{html.escape(article_href)}" style="color:#111827;text-decoration:none;vertical-align:middle;">{html.escape(p.title)}</a>
           </div>
-          <div style="margin:4px 0 6px 0;font-size:15px;font-weight:600;line-height:1.45;color:#111827;">
-            <a href="{html.escape(article_href)}" style="color:#111827;text-decoration:none;">{html.escape(p.title)}</a>
-          </div>
-          <div style="margin:0 0 8px 0;font-size:13px;line-height:1.6;color:#4b5563;">{html.escape(preview)}</div>
           <div style="font-size:12px;color:#6b7280;">
-            <strong>{html.escape(p.author_name)}</strong> ({html.escape(p.handle)})
-            &nbsp;|&nbsp; {stats_line}
-            &nbsp;|&nbsp; {read_btn}<a href="{html.escape(p.url)}" style="color:#6b7280;text-decoration:none;">X 原文</a>
+            {html.escape(p.author_name)} ({html.escape(p.handle)}) · {len(p.text):,} 字 · {stats_line}
+            &nbsp;|&nbsp; <a href="{html.escape(article_href)}" style="color:#2563eb;text-decoration:none;font-weight:600;">阅读全文 →</a>
+            &nbsp;|&nbsp; <a href="{html.escape(p.url)}" style="color:#9ca3af;text-decoration:none;">X 原文</a>
           </div>
         </div>
         """
@@ -788,6 +775,7 @@ def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> 
   </div>
 </body>
 </html>"""
+
 
 def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
     """Standalone interactive offline HTML reader with collapsible cards, search, filter, and 100% full text."""
@@ -946,6 +934,7 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
   </script>
 </body>
 </html>"""
+
 
 def build_email_text(posts: List[Post], date_str: str) -> str:
     """Compact plain-text fallback index to keep total MIME email size small and fast in QQ Mail."""
