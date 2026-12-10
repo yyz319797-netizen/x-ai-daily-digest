@@ -20,6 +20,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import html
+import io
 import json
 import os
 import re
@@ -1125,8 +1126,8 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
         initial = html.escape((p.author_name or p.handle or "X").lstrip("@")[:1].upper())
         if p.avatar_url:
             avatar_html = (
-                f'<img class="avatar" src="{html.escape(p.avatar_url)}" alt="{html.escape(p.author_name)}" '
-                f'loading="lazy" referrerpolicy="no-referrer" '
+                f'<img class="avatar lazy-avatar" data-src="{html.escape(p.avatar_url)}" alt="{html.escape(p.author_name)}" '
+                f'decoding="async" referrerpolicy="no-referrer" '
                 f'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">'
                 f'<div class="avatar-fallback" style="display:none;">{initial}</div>'
             )
@@ -1136,26 +1137,26 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
         media_blocks: List[str] = []
         if p.cover_image:
             media_blocks.append(
-                f'<div class="cover-wrap"><img class="cover-img zoomable" src="{html.escape(p.cover_image)}" '
-                f'alt="长文封面" loading="lazy" referrerpolicy="no-referrer"></div>'
+                f'<div class="cover-wrap"><img class="cover-img zoomable lazy-media" data-src="{html.escape(p.cover_image)}" '
+                f'alt="长文封面" decoding="async" referrerpolicy="no-referrer"></div>'
             )
         if p.images:
             grid_cls = "media-grid single" if len(p.images) == 1 else "media-grid multi"
             imgs_html = "".join(
-                f'<img class="media-img zoomable" src="{html.escape(u)}" alt="配图" loading="lazy" referrerpolicy="no-referrer">'
+                f'<img class="media-img zoomable lazy-media" data-src="{html.escape(u)}" alt="配图" decoding="async" referrerpolicy="no-referrer">'
                 for u in p.images
             )
             media_blocks.append(f'<div class="{grid_cls}">{imgs_html}</div>')
         if p.video_url:
-            poster_attr = f' poster="{html.escape(p.video_thumb)}"' if p.video_thumb else ""
+            poster_attr = f' data-poster="{html.escape(p.video_thumb)}"' if p.video_thumb else ""
             media_blocks.append(
-                f'<div class="video-wrap"><video class="media-video" controls preload="metadata"{poster_attr}>'
-                f'<source src="{html.escape(p.video_url)}" type="video/mp4">您的浏览器不支持视频播放</video></div>'
+                f'<div class="video-wrap"><video class="media-video lazy-video" controls preload="none"{poster_attr}>'
+                f'<source data-src="{html.escape(p.video_url)}" type="video/mp4">您的浏览器不支持视频播放</video></div>'
             )
         elif p.video_thumb:
             media_blocks.append(
-                f'<div class="cover-wrap"><img class="cover-img zoomable" src="{html.escape(p.video_thumb)}" '
-                f'alt="视频封面" loading="lazy" referrerpolicy="no-referrer"></div>'
+                f'<div class="cover-wrap"><img class="cover-img zoomable lazy-media" data-src="{html.escape(p.video_thumb)}" '
+                f'alt="视频封面" decoding="async" referrerpolicy="no-referrer"></div>'
             )
 
         quote_html = ""
@@ -1206,7 +1207,10 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
             <span>❤️ {format_count(p.likes)}</span>
             <span>🔖 {format_count(p.bookmarks)}</span>
             <span>📊 {format_count(p.views)}</span>
-            <a class="x-origin-link" href="{html.escape(p.url)}" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="{html.escape(p.url)}" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
           </div>
         </div>
       </details>"""
@@ -1362,9 +1366,17 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
   .copy-btn {{ background: rgba(255,255,255,0.1); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer; }}
   .copy-btn:hover {{ background: rgba(255,255,255,0.2); }}
   .code-pre {{ margin: 0; padding: 12px 14px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.6; color: var(--code-text); white-space: pre-wrap; word-break: break-word; }}
-  .x-action-bar {{ margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 16px; font-size: 13px; color: var(--muted); }}
-  .x-origin-link {{ margin-left: auto; color: var(--accent); text-decoration: none; font-weight: 600; }}
+  .x-action-bar {{ margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 13px; color: var(--muted); }}
+  .x-action-right {{ margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }}
+  .collapse-self-btn {{ border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }}
+  .collapse-self-btn:hover {{ border-color: var(--accent); color: var(--accent); }}
+  .x-origin-link {{ color: var(--accent); text-decoration: none; font-weight: 600; }}
   .x-origin-link:hover {{ text-decoration: underline; }}
+  .fab-bar {{ position: fixed; right: 18px; bottom: 22px; z-index: 60; display: flex; flex-direction: column; gap: 8px; opacity: 0; pointer-events: none; transform: translateY(10px); transition: opacity 0.2s, transform 0.2s; }}
+  .fab-bar.show {{ opacity: 1; pointer-events: auto; transform: translateY(0); }}
+  .fab-btn {{ border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,0.16); }}
+  .fab-btn.primary {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
+  .fab-btn:hover {{ filter: brightness(1.06); }}
   .lightbox {{ position: fixed; inset: 0; z-index: 999; background: rgba(0,0,0,0.88); display: none; align-items: center; justify-content: center; padding: 20px; cursor: zoom-out; }}
   .lightbox.open {{ display: flex; }}
   .lightbox img {{ max-width: 95vw; max-height: 92vh; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }}
@@ -1395,10 +1407,15 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
       <button class="btn" data-filter="news">前沿资讯 ({len(news)})</button>
       <button class="btn" data-filter="tutorial">教程干货 ({len(tutorials)})</button>
       {watched_filter_btn}
+      <button class="btn active" id="singleModeBtn" title="开启后点开新文章会自动收起上一篇">📌 单篇模式</button>
       <button class="btn" id="expandAll">全部展开</button>
       <button class="btn" id="collapseAll">全部收起</button>
     </div>
     {''.join(cards_html)}
+  </div>
+  <div id="fabBar" class="fab-bar">
+    <button type="button" id="fabCollapseCurrent" class="fab-btn primary">🔼 收起当前</button>
+    <button type="button" id="fabTop" class="fab-btn">⬆️ 回顶部</button>
   </div>
   <div id="lightbox" class="lightbox"><img id="lightboxImg" src="" alt="原图预览"></div>
   <script>
@@ -1445,6 +1462,120 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
       }});
     }});
 
+    // True on-demand media hydration (only loads images when section/card actually opens)
+    function hydrateAvatars(sectionEl) {{
+      sectionEl.querySelectorAll('img.lazy-avatar[data-src]').forEach(img => {{
+        img.src = img.dataset.src;
+        img.removeAttribute('data-src');
+      }});
+    }}
+    function hydrateCardMedia(cardEl) {{
+      cardEl.querySelectorAll('img.lazy-media[data-src]').forEach(img => {{
+        img.src = img.dataset.src;
+        img.removeAttribute('data-src');
+      }});
+      cardEl.querySelectorAll('video.lazy-video').forEach(vid => {{
+        if (vid.dataset.poster) {{
+          vid.poster = vid.dataset.poster;
+          vid.removeAttribute('data-poster');
+        }}
+        const srcEl = vid.querySelector('source[data-src]');
+        if (srcEl) {{
+          srcEl.src = srcEl.dataset.src;
+          srcEl.removeAttribute('data-src');
+          vid.load();
+        }}
+      }});
+    }}
+
+    // Single-article (accordion) mode toggle (default ON)
+    let singleMode = true;
+    const singleModeBtn = document.getElementById('singleModeBtn');
+    try {{
+      const savedSingle = localStorage.getItem('x_digest_single_mode');
+      if (savedSingle === '0') singleMode = false;
+    }} catch (e) {{}}
+    function syncSingleModeUI() {{
+      singleModeBtn.classList.toggle('active', singleMode);
+      singleModeBtn.textContent = singleMode ? '📌 单篇模式：开' : '📌 单篇模式：关';
+    }}
+    syncSingleModeUI();
+    singleModeBtn.addEventListener('click', () => {{
+      singleMode = !singleMode;
+      syncSingleModeUI();
+      try {{ localStorage.setItem('x_digest_single_mode', singleMode ? '1' : '0'); }} catch (e) {{}}
+    }});
+
+    sections.forEach(s => {{
+      s.addEventListener('toggle', () => {{
+        if (s.open) hydrateAvatars(s);
+      }});
+    }});
+
+    cards.forEach(c => {{
+      c.addEventListener('toggle', () => {{
+        if (c.open) {{
+          hydrateCardMedia(c);
+          if (singleMode) {{
+            cards.forEach(other => {{ if (other !== c && other.open) other.open = false; }});
+          }}
+        }}
+        updateFabVisibility();
+      }});
+    }});
+
+    // Bottom "🔼 收起本文" button inside each article
+    document.querySelectorAll('.collapse-self-btn').forEach(btn => {{
+      btn.addEventListener('click', (e) => {{
+        e.stopPropagation();
+        const card = btn.closest('details.card');
+        if (!card) return;
+        card.open = false;
+        card.scrollIntoView({{ behavior: 'smooth', block: 'center' }});
+      }});
+    }});
+
+    // Floating quick bar ("🔼 收起当前" & "⬆️ 回顶部")
+    const fabBar = document.getElementById('fabBar');
+    const fabCollapseBtn = document.getElementById('fabCollapseCurrent');
+    function findActiveOpenCard() {{
+      const openCards = cards.filter(c => c.open && !c.classList.contains('hidden'));
+      if (!openCards.length) return null;
+      const midY = window.innerHeight * 0.4;
+      let best = openCards[0];
+      let bestDist = Infinity;
+      openCards.forEach(c => {{
+        const rect = c.getBoundingClientRect();
+        if (rect.top <= midY && rect.bottom >= 0) {{
+          best = c;
+          bestDist = 0;
+        }} else {{
+          const dist = Math.min(Math.abs(rect.top - midY), Math.abs(rect.bottom - midY));
+          if (dist < bestDist) {{
+            bestDist = dist;
+            best = c;
+          }}
+        }}
+      }});
+      return best;
+    }}
+    function updateFabVisibility() {{
+      const hasOpen = cards.some(c => c.open && !c.classList.contains('hidden'));
+      fabBar.classList.toggle('show', window.scrollY > 240 || hasOpen);
+      fabCollapseBtn.style.display = hasOpen ? 'block' : 'none';
+    }}
+    window.addEventListener('scroll', updateFabVisibility, {{ passive: true }});
+    fabCollapseBtn.addEventListener('click', () => {{
+      const active = findActiveOpenCard();
+      if (!active) return;
+      active.open = false;
+      active.scrollIntoView({{ behavior: 'smooth', block: 'center' }});
+      updateFabVisibility();
+    }});
+    document.getElementById('fabTop').addEventListener('click', () => {{
+      window.scrollTo({{ top: 0, behavior: 'smooth' }});
+    }});
+
     const lb = document.getElementById('lightbox');
     const lbImg = document.getElementById('lightboxImg');
     document.querySelectorAll('.zoomable').forEach(img => {{
@@ -1484,8 +1615,10 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
     }});
     searchBox.addEventListener('input', applyFilter);
     document.getElementById('expandAll').addEventListener('click', () => {{
-      sections.forEach(s => {{ if (!s.classList.contains('hidden')) s.open = true; }});
-      cards.forEach(c => {{ if (!c.classList.contains('hidden')) c.open = true; }});
+      singleMode = false;
+      syncSingleModeUI();
+      sections.forEach(s => {{ if (!s.classList.contains('hidden')) {{ s.open = true; hydrateAvatars(s); }} }});
+      cards.forEach(c => {{ if (!c.classList.contains('hidden')) {{ c.open = true; hydrateCardMedia(c); }} }});
     }});
     document.getElementById('collapseAll').addEventListener('click', () => {{
       cards.forEach(c => c.open = false);
@@ -1505,10 +1638,15 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
       const target = document.getElementById(targetId);
       if (target && target.tagName === 'DETAILS') {{
         const parentSection = target.closest('details.section-group');
-        if (parentSection) parentSection.open = true;
+        if (parentSection) {{
+          parentSection.open = true;
+          hydrateAvatars(parentSection);
+        }}
         target.open = true;
+        hydrateCardMedia(target);
         cards.forEach(c => c.classList.remove('focused'));
         target.classList.add('focused');
+        updateFabVisibility();
         setTimeout(() => {{
           target.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
         }}, 120);
@@ -1610,30 +1748,60 @@ def send_error_alert(error_msg: str) -> None:
         print(f"[WARN] 发送告警邮件也失败了：{exc}")
 
 
+def _compress_image_bytes(raw: bytes, orig_ext: str, is_avatar: bool) -> tuple[bytes, str]:
+    """Compress image with Pillow into lightweight WebP (96px max for avatars, 960px max width for photos)."""
+    if orig_ext == ".gif":
+        return raw, ".gif"
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(raw)) as img:
+            if getattr(img, "is_animated", False):
+                return raw, orig_ext
+            max_dim = 96 if is_avatar else 960
+            w, h = img.size
+            if w > max_dim or (is_avatar and h > max_dim):
+                if is_avatar:
+                    img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+                else:
+                    new_h = max(1, int(h * (max_dim / float(w))))
+                    img = img.resize((max_dim, new_h), Image.Resampling.LANCZOS)
+            if img.mode not in ("RGB", "RGBA"):
+                img = img.convert("RGBA" if "A" in img.getbands() else "RGB")
+            out = io.BytesIO()
+            img.save(out, format="WEBP", quality=76 if not is_avatar else 72, method=4)
+            compressed = out.getvalue()
+            if compressed and len(compressed) < len(raw):
+                return compressed, ".webp"
+    except Exception:
+        pass
+    return raw, orig_ext
+
+
 def mirror_media_to_site(posts: List[Post], site_dir: str, date_str: str) -> None:
-    """Concurrently download avatars, covers, photos, and video thumbnails into site_dir/media/<date>/ so images load without twimg.com access."""
+    """Concurrently download & WebP-compress avatars, covers, photos, and video thumbnails into site_dir/media/<date>/."""
     media_rel_dir = f"media/{date_str}"
     media_abs_dir = os.path.join(site_dir, "media", date_str)
     os.makedirs(media_abs_dir, exist_ok=True)
 
-    urls: set[str] = set()
+    url_is_avatar: dict[str, bool] = {}
     for p in posts:
         if p.avatar_url and p.avatar_url.startswith("http"):
-            urls.add(p.avatar_url)
+            url_is_avatar.setdefault(p.avatar_url, True)
         if p.cover_image and p.cover_image.startswith("http"):
-            urls.add(p.cover_image)
+            url_is_avatar[p.cover_image] = False
         if p.video_thumb and p.video_thumb.startswith("http"):
-            urls.add(p.video_thumb)
+            url_is_avatar[p.video_thumb] = False
         for u in p.images:
             if u and u.startswith("http"):
-                urls.add(u)
+                url_is_avatar[u] = False
 
-    if not urls:
+    if not url_is_avatar:
         return
 
-    max_bytes = 4 * 1024 * 1024  # 4 MB cap per image
+    max_bytes = 5 * 1024 * 1024  # 5 MB raw download cap per image
 
-    def download_one(url: str) -> tuple[str, Optional[str], int]:
+    def download_one(url: str, is_avatar: bool) -> tuple[str, Optional[str], int, int]:
         try:
             resp = requests.get(
                 url,
@@ -1642,46 +1810,49 @@ def mirror_media_to_site(posts: List[Post], site_dir: str, date_str: str) -> Non
                 stream=True,
             )
             if resp.status_code != 200:
-                return url, None, 0
+                return url, None, 0, 0
             ctype = (resp.headers.get("Content-Type") or "").lower()
-            ext = ".jpg"
+            orig_ext = ".jpg"
             if "png" in ctype or ".png" in url.lower():
-                ext = ".png"
+                orig_ext = ".png"
             elif "webp" in ctype or ".webp" in url.lower():
-                ext = ".webp"
+                orig_ext = ".webp"
             elif "gif" in ctype or ".gif" in url.lower():
-                ext = ".gif"
+                orig_ext = ".gif"
 
             chunks = []
-            total = 0
+            raw_len = 0
             for chunk in resp.iter_content(chunk_size=32768):
                 if not chunk:
                     continue
-                total += len(chunk)
-                if total > max_bytes:
-                    return url, None, 0
+                raw_len += len(chunk)
+                if raw_len > max_bytes:
+                    return url, None, 0, 0
                 chunks.append(chunk)
-            if total == 0:
-                return url, None, 0
+            if raw_len == 0:
+                return url, None, 0, 0
 
-            fname = hashlib.sha1(url.encode("utf-8")).hexdigest()[:12] + ext
+            raw_bytes = b"".join(chunks)
+            final_bytes, final_ext = _compress_image_bytes(raw_bytes, orig_ext, is_avatar=is_avatar)
+            fname = hashlib.sha1(url.encode("utf-8")).hexdigest()[:12] + final_ext
             fpath = os.path.join(media_abs_dir, fname)
             with open(fpath, "wb") as f:
-                for c in chunks:
-                    f.write(c)
-            return url, f"./{media_rel_dir}/{fname}", total
+                f.write(final_bytes)
+            return url, f"./{media_rel_dir}/{fname}", raw_len, len(final_bytes)
         except Exception:
-            return url, None, 0
+            return url, None, 0, 0
 
     url_map: dict[str, str] = {}
-    total_bytes = 0
+    total_raw = 0
+    total_final = 0
     with ThreadPoolExecutor(max_workers=12) as pool:
-        futs = [pool.submit(download_one, u) for u in urls]
+        futs = [pool.submit(download_one, u, is_av) for u, is_av in url_is_avatar.items()]
         for fut in as_completed(futs):
-            orig, local_rel, nbytes = fut.result()
+            orig, local_rel, rbytes, fbytes = fut.result()
             if local_rel:
                 url_map[orig] = local_rel
-                total_bytes += nbytes
+                total_raw += rbytes
+                total_final += fbytes
 
     for p in posts:
         if p.avatar_url in url_map:
@@ -1692,7 +1863,11 @@ def mirror_media_to_site(posts: List[Post], site_dir: str, date_str: str) -> Non
             p.video_thumb = url_map[p.video_thumb]
         p.images = [url_map.get(u, u) for u in p.images]
 
-    print(f"[INFO] 云端图片转存完成：成功 {len(url_map)} / {len(urls)} 张（共 {total_bytes / (1024 * 1024):.2f} MB），已改为同域名托管")
+    saved_pct = int((1 - total_final / max(total_raw, 1)) * 100) if total_raw else 0
+    print(
+        f"[INFO] 云端图片转存与压缩完成：成功 {len(url_map)} / {len(url_is_avatar)} 张"
+        f"（原 {total_raw / (1024 * 1024):.2f} MB -> 压缩后 {total_final / (1024 * 1024):.2f} MB，节省 {saved_pct}%）"
+    )
 
 
 def main() -> int:
