@@ -23,7 +23,7 @@ import os
 import re
 import smtplib
 import sys
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from datetime import datetime, timedelta, timezone
 from email.header import Header
 from email.mime.base import MIMEBase
@@ -65,6 +65,14 @@ class Post:
     category: str = "AI 教程 / 技术干货"
     title: str = ""
     summary: str = ""
+    avatar_url: str = ""
+    cover_image: str = ""
+    images: List[str] = field(default_factory=list)
+    video_url: str = ""
+    video_thumb: str = ""
+    quote_author: str = ""
+    quote_handle: str = ""
+    quote_text: str = ""
 
     @property
     def score(self) -> int:
@@ -329,10 +337,15 @@ def _extract_article_text(article: dict) -> tuple[str, str]:
                     if isinstance(edata, dict):
                         md = (edata.get("markdown") or edata.get("code") or edata.get("text") or "").strip()
                         if md:
-                            paragraphs.append(md)
+                            if not md.startswith("```"):
+                                paragraphs.append(f"```\n{md}\n```")
+                            else:
+                                paragraphs.append(md)
                 continue
 
-            if "header" in btype:
+            if "code-block" in btype:
+                paragraphs.append(f"```\n{txt}\n```")
+            elif "header" in btype:
                 paragraphs.append(f"【{txt}】")
             elif "unordered-list" in btype:
                 paragraphs.append(f"• {txt}")
@@ -373,14 +386,41 @@ def fetch_full_tweet_via_fxtwitter(url: str) -> Optional[dict]:
         parts: List[str] = []
         title = ""
 
-        # 1) X Long-form Article
+        # 1) X Long-form Article + cover image + embedded article images
+        cover_image = ""
+        images: List[str] = []
         article = tweet.get("article")
         if isinstance(article, dict):
             title, article_body = _extract_article_text(article)
             if article_body:
                 parts.append(article_body)
+            cm = article.get("cover_media") or {}
+            if isinstance(cm, dict):
+                mi = cm.get("media_info") or {}
+                cover_image = (mi.get("original_img_url") or cm.get("url") or "").strip()
+            for ment in (article.get("media_entities") or []):
+                if isinstance(ment, dict):
+                    mi = ment.get("media_info") or {}
+                    img_u = (mi.get("original_img_url") or ment.get("url") or "").strip()
+                    if img_u and img_u != cover_image and img_u not in images:
+                        images.append(img_u)
 
-        # 2) Note Tweet / full raw_text vs text (pick the longer one)
+        # 2) Tweet photos & video
+        media = tweet.get("media") or {}
+        video_url = ""
+        video_thumb = ""
+        if isinstance(media, dict):
+            for ph in (media.get("photos") or []):
+                if isinstance(ph, dict) and ph.get("url"):
+                    u = ph["url"].strip()
+                    if u != cover_image and u not in images:
+                        images.append(u)
+            vids = media.get("videos") or []
+            if vids and isinstance(vids[0], dict):
+                video_url = (vids[0].get("url") or "").strip()
+                video_thumb = (vids[0].get("thumbnail_url") or "").strip()
+
+        # 3) Note Tweet / full raw_text vs text (pick the longer one)
         raw_text_obj = tweet.get("raw_text")
         raw_text = (raw_text_obj.get("text") if isinstance(raw_text_obj, dict) else "") or ""
         plain_text = (tweet.get("text") or "").strip()
@@ -391,17 +431,23 @@ def fetch_full_tweet_via_fxtwitter(url: str) -> Optional[dict]:
         if main_text and (not parts or main_text not in parts[0]):
             parts.insert(0, main_text) if not parts else parts.append(main_text)
 
-        # 3) Quote tweet (if present)
+        # 4) Quote tweet (structured for X-native nested card)
+        quote_author = ""
+        quote_handle = ""
+        quote_text = ""
         quote_tweet = tweet.get("quote")
         if isinstance(quote_tweet, dict):
             q_raw = quote_tweet.get("raw_text")
             q_text = ((q_raw.get("text") if isinstance(q_raw, dict) else "") or quote_tweet.get("text") or "").strip()
             if q_text:
-                q_author = (quote_tweet.get("author") or {}).get("screen_name", "")
-                parts.append(f"—— 引用 @{q_author} ——\n{q_text}")
+                q_auth = quote_tweet.get("author") or {}
+                quote_author = (q_auth.get("name") or q_auth.get("screen_name") or "").strip()
+                quote_handle = f"@{q_auth['screen_name']}" if q_auth.get("screen_name") else ""
+                quote_text = clean_tweet_text(q_text)
 
         full_text = "\n\n".join(p for p in parts if p).strip()
         author = tweet.get("author") or {}
+        avatar_url = (author.get("avatar_url") or "").strip()
         created_ts = tweet.get("created_timestamp")
         created_at = ""
         if created_ts:
@@ -410,6 +456,14 @@ def fetch_full_tweet_via_fxtwitter(url: str) -> Optional[dict]:
         return {
             "author_name": (author.get("name") or "").strip(),
             "handle": f"@{author['screen_name']}" if author.get("screen_name") else f"@{handle}",
+            "avatar_url": avatar_url,
+            "cover_image": cover_image,
+            "images": images[:9],
+            "video_url": video_url,
+            "video_thumb": video_thumb,
+            "quote_author": quote_author,
+            "quote_handle": quote_handle,
+            "quote_text": quote_text,
             "title": title,
             "text": full_text,
             "is_article": bool(isinstance(article, dict) and article),
@@ -569,6 +623,14 @@ def _fetch_tavily_category(
             views=fx.get("views", 0),
             category=category_label,
             title=fx.get("title") or "",
+            avatar_url=fx.get("avatar_url") or "",
+            cover_image=fx.get("cover_image") or "",
+            images=fx.get("images") or [],
+            video_url=fx.get("video_url") or "",
+            video_thumb=fx.get("video_thumb") or "",
+            quote_author=fx.get("quote_author") or "",
+            quote_handle=fx.get("quote_handle") or "",
+            quote_text=fx.get("quote_text") or "",
         )
         p.title = make_clean_title(p)
 
@@ -739,6 +801,12 @@ def fetch_watched_accounts(
                 if raw_title and needs_chinese_translation(raw_title):
                     raw_title = translate_to_chinese(raw_title)
 
+            q_text = fx.get("quote_text") or ""
+            if q_text and needs_chinese_translation(q_text):
+                zh_q = translate_to_chinese(q_text)
+                if zh_q:
+                    q_text = zh_q
+
             p = Post(
                 author_name=fx.get("author_name") or f"@{handle}",
                 handle=fx.get("handle") or f"@{handle}",
@@ -752,6 +820,14 @@ def fetch_watched_accounts(
                 views=fx.get("views", 0),
                 category="特别关注博主",
                 title=raw_title,
+                avatar_url=fx.get("avatar_url") or "",
+                cover_image=fx.get("cover_image") or "",
+                images=fx.get("images") or [],
+                video_url=fx.get("video_url") or "",
+                video_thumb=fx.get("video_thumb") or "",
+                quote_author=fx.get("quote_author") or "",
+                quote_handle=fx.get("quote_handle") or "",
+                quote_text=q_text,
             )
             p.title = make_clean_title(p)
             if translated and not p.title.startswith("[译]"):
@@ -890,15 +966,48 @@ def enrich_with_llm(posts: List[Post]) -> List[Post]:
 # ---------------------------------------------------------------------------
 # Email Rendering & SMTP Delivery
 # ---------------------------------------------------------------------------
-def format_html_body_text(raw: str) -> str:
-    """Escape HTML, preserve line breaks, and make URLs clickable inside the email body."""
-    escaped = html.escape(raw.strip())
-    linked = re.sub(
-        r"(https?://[^\s<>&\"']+)",
-        r'<a href="\1" style="color:#2563eb;word-break:break-all;">\1</a>',
-        escaped,
-    )
-    return linked.replace("\n", "<br>")
+def format_html_body_text(raw: str, enable_code_blocks: bool = False) -> str:
+    """Escape HTML, preserve line breaks, linkify URLs, and optionally render copyable code/prompt blocks."""
+    text = (raw or "").strip()
+    if not enable_code_blocks:
+        escaped = html.escape(text)
+        linked = re.sub(
+            r"(https?://[^\s<>&\"']+)",
+            r'<a href="\1" style="color:#2563eb;word-break:break-all;">\1</a>',
+            escaped,
+        )
+        return linked.replace("\n", "<br>")
+
+    # Split out fenced code blocks ```lang?\n...\n```
+    parts = re.split(r"```([^\n`]*)\n([\s\S]*?)```", text)
+    rendered: List[str] = []
+    i = 0
+    while i < len(parts):
+        normal = parts[i]
+        if normal:
+            escaped = html.escape(normal)
+            escaped = re.sub(
+                r"(^|\n)(【[^】\n]{2,60}】)",
+                r'\1<strong class="subhead">\2</strong>',
+                escaped,
+            )
+            linked = re.sub(
+                r"(https?://[^\s<>&\"']+)",
+                r'<a href="\1" target="_blank" rel="noopener noreferrer" class="inline-link">\1</a>',
+                escaped,
+            )
+            rendered.append(linked.replace("\n", "<br>"))
+        if i + 2 < len(parts):
+            lang = html.escape((parts[i + 1] or "").strip() or "代码 / 提示词")
+            code_body = html.escape(parts[i + 2].strip("\n"))
+            rendered.append(
+                f'<div class="code-wrap">'
+                f'<div class="code-head"><span>{lang}</span><button type="button" class="copy-btn">📋 一键复制</button></div>'
+                f'<pre class="code-pre"><code>{code_body}</code></pre>'
+                f'</div>'
+            )
+        i += 3
+    return "".join(rendered)
 
 
 def _render_digest_card_html(idx: int, p: Post, reader_url: str = "") -> str:
@@ -1007,36 +1116,95 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
     tutorials = [p for p in posts if p not in watched and p not in news]
 
     def render_full_card(idx: int, p: Post, group: str) -> str:
-        stats_parts = []
-        if p.likes:
-            stats_parts.append(f"👍 {format_count(p.likes)}")
-        if p.views:
-            stats_parts.append(f"👀 {format_count(p.views)}")
-        if p.reposts:
-            stats_parts.append(f"🔁 {format_count(p.reposts)}")
-        if p.bookmarks:
-            stats_parts.append(f"🔖 {format_count(p.bookmarks)}")
-        stats_line = " · ".join(stats_parts) if stats_parts else "热门精选"
-
         badge_cls = "badge-watched" if group == "watched" else ("badge-news" if group == "news" else "badge-tutorial")
-        body_html = format_html_body_text(p.summary or p.text)
+        body_html = format_html_body_text(p.summary or p.text, enable_code_blocks=True)
         tid = extract_tweet_id(p.url) or str(idx)
+
+        initial = html.escape((p.author_name or p.handle or "X").lstrip("@")[:1].upper())
+        if p.avatar_url:
+            avatar_html = (
+                f'<img class="avatar" src="{html.escape(p.avatar_url)}" alt="{html.escape(p.author_name)}" '
+                f'loading="lazy" referrerpolicy="no-referrer" '
+                f'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">'
+                f'<div class="avatar-fallback" style="display:none;">{initial}</div>'
+            )
+        else:
+            avatar_html = f'<div class="avatar-fallback">{initial}</div>'
+
+        media_blocks: List[str] = []
+        if p.cover_image:
+            media_blocks.append(
+                f'<div class="cover-wrap"><img class="cover-img zoomable" src="{html.escape(p.cover_image)}" '
+                f'alt="长文封面" loading="lazy" referrerpolicy="no-referrer"></div>'
+            )
+        if p.images:
+            grid_cls = "media-grid single" if len(p.images) == 1 else "media-grid multi"
+            imgs_html = "".join(
+                f'<img class="media-img zoomable" src="{html.escape(u)}" alt="配图" loading="lazy" referrerpolicy="no-referrer">'
+                for u in p.images
+            )
+            media_blocks.append(f'<div class="{grid_cls}">{imgs_html}</div>')
+        if p.video_url:
+            poster_attr = f' poster="{html.escape(p.video_thumb)}"' if p.video_thumb else ""
+            media_blocks.append(
+                f'<div class="video-wrap"><video class="media-video" controls preload="metadata"{poster_attr}>'
+                f'<source src="{html.escape(p.video_url)}" type="video/mp4">您的浏览器不支持视频播放</video></div>'
+            )
+        elif p.video_thumb:
+            media_blocks.append(
+                f'<div class="cover-wrap"><img class="cover-img zoomable" src="{html.escape(p.video_thumb)}" '
+                f'alt="视频封面" loading="lazy" referrerpolicy="no-referrer"></div>'
+            )
+
+        quote_html = ""
+        if p.quote_text:
+            q_body = format_html_body_text(p.quote_text, enable_code_blocks=False)
+            quote_html = f"""
+          <div class="quote-card">
+            <div class="quote-author"><strong>{html.escape(p.quote_author or p.quote_handle)}</strong> <span>{html.escape(p.quote_handle)}</span></div>
+            <div class="quote-text">{q_body}</div>
+          </div>"""
+
+        stats_summary_parts = []
+        if p.likes:
+            stats_summary_parts.append(f"❤️ {format_count(p.likes)}")
+        if p.views:
+            stats_summary_parts.append(f"👀 {format_count(p.views)}")
+        if p.reposts:
+            stats_summary_parts.append(f"🔁 {format_count(p.reposts)}")
+        stats_compact = " · ".join(stats_summary_parts) if stats_summary_parts else "热门精选"
+
         return f"""
       <details id="post-{tid}" class="card" data-group="{group}">
         <summary class="card-summary">
-          <div class="card-meta-top">
-            <span class="rank">#{idx}</span>
-            <span class="badge {badge_cls}">{html.escape(p.category)}</span>
-            <span class="time">{html.escape(p.created_at)} · {len(p.text):,} 字</span>
-            <span class="toggle-hint">点击展开全文 ▾</span>
+          <div class="x-header">
+            <div class="avatar-box">{avatar_html}</div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#{idx}</span>
+                <span class="badge {badge_cls}">{html.escape(p.category)}</span>
+                <span class="author-name">{html.escape(p.author_name)}</span>
+                <span class="author-handle">{html.escape(p.handle)}</span>
+                <span class="time">· {html.escape(p.created_at)} · {len(p.text):,} 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">{html.escape(p.title)}</div>
+              <div class="card-stats-mini">{stats_compact}</div>
+            </div>
           </div>
-          <div class="card-title">{html.escape(p.title)}</div>
-          <div class="card-author"><strong>{html.escape(p.author_name)}</strong> ({html.escape(p.handle)}) &nbsp;|&nbsp; {stats_line}</div>
         </summary>
         <div class="card-body">
+          {''.join(media_blocks[:1]) if p.cover_image else ''}
           <div class="article-text">{body_html}</div>
-          <div class="card-footer">
-            <a href="{html.escape(p.url)}" target="_blank" rel="noopener noreferrer">查看 X 原文（含图片/视频） →</a>
+          {''.join(media_blocks[1:] if p.cover_image else media_blocks)}
+          {quote_html}
+          <div class="x-action-bar">
+            <span>💬 {format_count(p.replies)}</span>
+            <span>🔁 {format_count(p.reposts)}</span>
+            <span>❤️ {format_count(p.likes)}</span>
+            <span>🔖 {format_count(p.bookmarks)}</span>
+            <span>📊 {format_count(p.views)}</span>
+            <a class="x-origin-link" href="{html.escape(p.url)}" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
           </div>
         </div>
       </details>"""
@@ -1083,79 +1251,209 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
       </div>
     </details>""")
 
+    watched_filter_btn = f'<button class="btn" data-filter="watched">关注博主 ({len(watched)})</button>' if watched else ""
+
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>每日 X 热门中文 AI 教程与前沿资讯（{html.escape(date_str)}）</title>
+<title>每日X推送（{html.escape(date_str)}）</title>
 <style>
+  :root {{
+    --bg: #f3f4f6;
+    --surface: #ffffff;
+    --surface-sub: #f8fafc;
+    --body-bg: #fafafa;
+    --border: #e5e7eb;
+    --border-soft: #f1f5f9;
+    --text: #0f1419;
+    --text-body: #1f2937;
+    --muted: #536471;
+    --accent: #1d9bf0;
+    --code-bg: #0f172a;
+    --code-head: #1e293b;
+    --code-text: #e2e8f0;
+    --toolbar-bg: rgba(255,255,255,0.92);
+  }}
+  body.dark {{
+    --bg: #000000;
+    --surface: #16181c;
+    --surface-sub: #0d1014;
+    --body-bg: #101318;
+    --border: #2f3336;
+    --border-soft: #22262a;
+    --text: #e7e9ea;
+    --text-body: #d6d9db;
+    --muted: #71767b;
+    --accent: #1d9bf0;
+    --code-bg: #0b0f17;
+    --code-head: #1c2230;
+    --code-text: #e2e8f0;
+    --toolbar-bg: rgba(22,24,28,0.92);
+  }}
   * {{ box-sizing: border-box; }}
-  body {{ margin: 0; padding: 20px 14px 60px; background: #f3f4f6; color: #111827; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }}
+  body {{ margin: 0; padding: 18px 14px 70px; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; transition: background 0.2s, color 0.2s; }}
   .container {{ max-width: 820px; margin: 0 auto; }}
-  .hero {{ background: linear-gradient(135deg, #0f172a, #1e3a8a); color: #fff; border-radius: 14px; padding: 22px 24px; margin-bottom: 16px; }}
-  .hero-sub {{ font-size: 12px; opacity: 0.85; letter-spacing: 0.6px; }}
-  .hero h1 {{ margin: 6px 0 6px; font-size: 22px; line-height: 1.35; }}
+  .hero {{ background: linear-gradient(135deg, #0f172a, #1e3a8a); color: #fff; border-radius: 16px; padding: 20px 24px; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }}
+  .hero h1 {{ margin: 0 0 4px; font-size: 22px; line-height: 1.3; }}
   .hero-desc {{ font-size: 13px; opacity: 0.9; }}
-  .toolbar {{ position: sticky; top: 8px; z-index: 10; background: rgba(255,255,255,0.96); backdrop-filter: blur(8px); border: 1px solid #e5e7eb; border-radius: 12px; padding: 10px 12px; margin-bottom: 18px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }}
-  .toolbar input {{ flex: 1 1 200px; padding: 7px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; outline: none; }}
-  .toolbar input:focus {{ border-color: #2563eb; }}
-  .btn {{ border: 1px solid #d1d5db; background: #fff; color: #374151; border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }}
-  .btn:hover {{ background: #f9fafb; }}
-  .btn.active {{ background: #111827; color: #fff; border-color: #111827; }}
-  .section-group {{ background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }}
-  .section-summary {{ cursor: pointer; padding: 16px 20px; list-style: none; outline: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 17px; font-weight: 700; color: #0f172a; border-left: 5px solid #2563eb; border-radius: 14px; }}
+  .hero-right {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }}
+  .date-select {{ background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; outline: none; cursor: pointer; }}
+  .date-select option {{ color: #111827; background: #fff; }}
+  .theme-btn {{ background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }}
+  .theme-btn:hover {{ background: rgba(255,255,255,0.26); }}
+  .toolbar {{ position: sticky; top: 8px; z-index: 20; background: var(--toolbar-bg); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.06); }}
+  .toolbar input {{ flex: 1 1 180px; padding: 7px 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; font-size: 13px; outline: none; }}
+  .toolbar input:focus {{ border-color: var(--accent); }}
+  .btn {{ border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }}
+  .btn:hover {{ border-color: var(--accent); }}
+  .btn.active {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
+  .section-group {{ background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 16px; }}
+  .section-summary {{ cursor: pointer; padding: 15px 18px; list-style: none; outline: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; font-weight: 700; color: var(--text); border-left: 5px solid #2563eb; border-radius: 14px; }}
   .section-summary::-webkit-details-marker {{ display: none; }}
   .section-summary.news {{ border-left-color: #7e22ce; }}
   .section-summary.watched {{ border-left-color: #d97706; }}
-  .section-hint {{ font-size: 12px; font-weight: 600; color: #2563eb; white-space: nowrap; }}
-  .section-summary.news .section-hint {{ color: #7e22ce; }}
-  .section-summary.watched .section-hint {{ color: #b45309; }}
-  .section-group[open] > .section-summary .section-hint {{ color: #6b7280; }}
-  .section-content {{ padding: 12px 14px 4px; border-top: 1px solid #f3f4f6; background: #f8fafc; border-radius: 0 0 14px 14px; }}
-  .card {{ background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; margin-bottom: 12px; }}
-  .card.focused {{ border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); }}
-  .card-summary {{ cursor: pointer; padding: 15px 18px; list-style: none; outline: none; }}
+  .section-hint {{ font-size: 12px; font-weight: 600; color: var(--accent); white-space: nowrap; }}
+  .section-content {{ padding: 12px 12px 4px; border-top: 1px solid var(--border-soft); background: var(--surface-sub); border-radius: 0 0 14px 14px; }}
+  .card {{ background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 12px; }}
+  .card.focused {{ border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29, 155, 240, 0.25); }}
+  .card-summary {{ cursor: pointer; padding: 14px 16px; list-style: none; outline: none; }}
   .card-summary::-webkit-details-marker {{ display: none; }}
-  .card-meta-top {{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }}
-  .rank {{ background: #111827; color: #fff; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }}
-  .badge {{ font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }}
-  .badge-tutorial {{ background: #eff6ff; color: #1d4ed8; }}
-  .badge-news {{ background: #f3e8ff; color: #7e22ce; }}
-  .badge-watched {{ background: #fef3c7; color: #b45309; }}
-  .time {{ color: #6b7280; font-size: 12px; }}
-  .toggle-hint {{ margin-left: auto; color: #2563eb; font-size: 12px; font-weight: 600; }}
-  details[open] .toggle-hint {{ color: #6b7280; }}
-  .card-title {{ font-size: 16px; font-weight: 600; line-height: 1.45; color: #111827; margin: 6px 0; }}
-  .card-author {{ font-size: 12px; color: #6b7280; }}
-  .card-body {{ padding: 16px 20px 20px; border-top: 1px solid #f3f4f6; background: #fafafa; border-radius: 0 0 12px 12px; }}
-  .article-text {{ font-size: 15px; line-height: 1.85; color: #1f2937; word-break: break-word; }}
-  .card-footer {{ margin-top: 16px; padding-top: 10px; border-top: 1px dashed #e5e7eb; font-size: 13px; }}
-  .card-footer a {{ color: #2563eb; text-decoration: none; font-weight: 600; }}
+  .x-header {{ display: flex; gap: 12px; align-items: flex-start; }}
+  .avatar-box {{ flex: 0 0 42px; }}
+  .avatar, .avatar-fallback {{ width: 42px; height: 42px; border-radius: 50%; object-fit: cover; display: block; border: 1px solid var(--border); }}
+  .avatar-fallback {{ background: linear-gradient(135deg, #1d9bf0, #7e22ce); color: #fff; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; }}
+  .x-header-main {{ flex: 1; min-width: 0; }}
+  .card-meta-top {{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }}
+  .rank {{ background: #111827; color: #fff; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 5px; }}
+  body.dark .rank {{ background: #2f3336; }}
+  .badge {{ font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 5px; }}
+  .badge-tutorial {{ background: rgba(29, 155, 240, 0.14); color: #1d9bf0; }}
+  .badge-news {{ background: rgba(168, 85, 247, 0.16); color: #a855f7; }}
+  .badge-watched {{ background: rgba(245, 158, 11, 0.16); color: #d97706; }}
+  .author-name {{ font-weight: 700; font-size: 13px; color: var(--text); }}
+  .author-handle, .time {{ color: var(--muted); font-size: 12px; }}
+  .toggle-hint {{ margin-left: auto; color: var(--accent); font-size: 12px; font-weight: 600; }}
+  details[open] .toggle-hint {{ color: var(--muted); }}
+  .card-title {{ font-size: 16px; font-weight: 600; line-height: 1.45; color: var(--text); margin: 4px 0 5px; }}
+  .card-stats-mini {{ font-size: 12px; color: var(--muted); }}
+  .card-body {{ padding: 16px 18px 14px; border-top: 1px solid var(--border-soft); background: var(--body-bg); border-radius: 0 0 14px 14px; }}
+  .article-text {{ font-size: 15px; line-height: 1.85; color: var(--text-body); word-break: break-word; }}
+  .subhead {{ display: inline-block; margin-top: 8px; color: var(--text); font-size: 16px; }}
+  .inline-link {{ color: var(--accent); word-break: break-all; text-decoration: none; }}
+  .inline-link:hover {{ text-decoration: underline; }}
+  .cover-wrap {{ margin: 0 0 14px; }}
+  .cover-img {{ width: 100%; max-height: 440px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); cursor: zoom-in; display: block; }}
+  .media-grid {{ display: grid; gap: 8px; margin-top: 14px; }}
+  .media-grid.single {{ grid-template-columns: 1fr; }}
+  .media-grid.multi {{ grid-template-columns: repeat(2, 1fr); }}
+  .media-img {{ width: 100%; max-height: 360px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); cursor: zoom-in; display: block; }}
+  .video-wrap {{ margin-top: 14px; }}
+  .media-video {{ width: 100%; max-height: 460px; border-radius: 12px; background: #000; border: 1px solid var(--border); }}
+  .quote-card {{ margin-top: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }}
+  .quote-author {{ font-size: 13px; margin-bottom: 6px; color: var(--text); }}
+  .quote-author span {{ color: var(--muted); font-weight: 400; margin-left: 4px; }}
+  .quote-text {{ font-size: 14px; line-height: 1.65; color: var(--text-body); }}
+  .code-wrap {{ margin: 14px 0; border-radius: 10px; overflow: hidden; border: 1px solid #334155; background: var(--code-bg); }}
+  .code-head {{ display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; background: var(--code-head); color: #94a3b8; font-size: 12px; }}
+  .copy-btn {{ background: rgba(255,255,255,0.1); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer; }}
+  .copy-btn:hover {{ background: rgba(255,255,255,0.2); }}
+  .code-pre {{ margin: 0; padding: 12px 14px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.6; color: var(--code-text); white-space: pre-wrap; word-break: break-word; }}
+  .x-action-bar {{ margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 16px; font-size: 13px; color: var(--muted); }}
+  .x-origin-link {{ margin-left: auto; color: var(--accent); text-decoration: none; font-weight: 600; }}
+  .x-origin-link:hover {{ text-decoration: underline; }}
+  .lightbox {{ position: fixed; inset: 0; z-index: 999; background: rgba(0,0,0,0.88); display: none; align-items: center; justify-content: center; padding: 20px; cursor: zoom-out; }}
+  .lightbox.open {{ display: flex; }}
+  .lightbox img {{ max-width: 95vw; max-height: 92vh; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }}
   .hidden {{ display: none !important; }}
+  @media (max-width: 600px) {{
+    .media-grid.multi {{ grid-template-columns: 1fr; }}
+    .x-action-bar {{ gap: 10px; }}
+  }}
 </style>
 </head>
 <body>
   <div class="container">
     <div class="hero">
-      <h1>每日X推送</h1>
-      <div class="hero-desc">{html.escape(date_str)}（北京时间） · 点击任意标题展开/收起完整长文</div>
+      <div>
+        <h1>每日X推送</h1>
+        <div class="hero-desc">{html.escape(date_str)}（北京时间） · 点击任意标题展开/收起完整图文</div>
+      </div>
+      <div class="hero-right">
+        <select id="dateSelect" class="date-select" title="切换历史日报">
+          <option value="{html.escape(date_str)}">📅 {html.escape(date_str)}（当前）</option>
+        </select>
+        <button type="button" id="themeToggle" class="theme-btn">🌙 暗黑模式</button>
+      </div>
     </div>
     <div class="toolbar">
       <input id="searchBox" type="search" placeholder="搜索标题或正文关键词...">
       <button class="btn active" data-filter="all">全部 ({len(posts)})</button>
       <button class="btn" data-filter="news">前沿资讯 ({len(news)})</button>
       <button class="btn" data-filter="tutorial">教程干货 ({len(tutorials)})</button>
+      {watched_filter_btn}
       <button class="btn" id="expandAll">全部展开</button>
       <button class="btn" id="collapseAll">全部收起</button>
     </div>
     {''.join(cards_html)}
   </div>
+  <div id="lightbox" class="lightbox"><img id="lightboxImg" src="" alt="原图预览"></div>
   <script>
+    const currentDate = "{html.escape(date_str)}";
     const cards = Array.from(document.querySelectorAll('details.card'));
     const sections = Array.from(document.querySelectorAll('details.section-group'));
     const searchBox = document.getElementById('searchBox');
     let currentFilter = 'all';
+
+    const themeBtn = document.getElementById('themeToggle');
+    function applyTheme(dark) {{
+      document.body.classList.toggle('dark', dark);
+      themeBtn.textContent = dark ? '☀️ 浅色模式' : '🌙 暗黑模式';
+      try {{ localStorage.setItem('x_digest_theme', dark ? 'dark' : 'light'); }} catch (e) {{}}
+    }}
+    try {{
+      if (localStorage.getItem('x_digest_theme') === 'dark') applyTheme(true);
+    }} catch (e) {{}}
+    themeBtn.addEventListener('click', () => applyTheme(!document.body.classList.contains('dark')));
+
+    const dateSelect = document.getElementById('dateSelect');
+    fetch('./dates.json?t=' + Date.now())
+      .then(r => r.ok ? r.json() : [])
+      .then(dates => {{
+        if (!Array.isArray(dates) || !dates.length) return;
+        const set = Array.from(new Set([currentDate, ...dates])).sort().reverse();
+        dateSelect.innerHTML = set.map(d => `<option value="${{d}}" ${{d === currentDate ? 'selected' : ''}}>📅 ${{d}}${{d === currentDate ? '（当前）' : ''}}</option>`).join('');
+      }})
+      .catch(() => {{}});
+    dateSelect.addEventListener('change', () => {{
+      const d = dateSelect.value;
+      if (d && d !== currentDate) location.href = './' + d + '.html';
+    }});
+
+    document.querySelectorAll('.copy-btn').forEach(btn => {{
+      btn.addEventListener('click', (e) => {{
+        e.stopPropagation();
+        const code = btn.closest('.code-wrap')?.querySelector('code')?.innerText || '';
+        if (!code) return;
+        navigator.clipboard.writeText(code).then(() => {{
+          btn.textContent = '✅ 已复制';
+          setTimeout(() => btn.textContent = '📋 一键复制', 1600);
+        }}).catch(() => {{}});
+      }});
+    }});
+
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lightboxImg');
+    document.querySelectorAll('.zoomable').forEach(img => {{
+      img.addEventListener('click', (e) => {{
+        e.stopPropagation();
+        lbImg.src = img.src;
+        lb.classList.add('open');
+      }});
+    }});
+    lb.addEventListener('click', () => lb.classList.remove('open'));
+    document.addEventListener('keydown', (e) => {{ if (e.key === 'Escape') lb.classList.remove('open'); }});
 
     function applyFilter() {{
       const kw = (searchBox.value || '').trim().toLowerCase();
