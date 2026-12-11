@@ -2,8 +2,11 @@ name: Daily X AI Tutorials Digest
 
 on:
   schedule:
-    # UTC 04:00 = 北京时间（UTC+8）每天中午 12:00
-    - cron: '0 4 * * *'
+    # 错开整点拥堵 + 双保险防漏发（均为北京时间 UTC+8）：
+    # 1) UTC 03:53 = 北京时间 11:53（主定时）
+    - cron: '53 3 * * *'
+    # 2) UTC 04:23 = 北京时间 12:23（兜底补发：若 11:53 已发送则自动跳过，0 消耗不重复）
+    - cron: '23 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -15,21 +18,56 @@ jobs:
     timeout-minutes: 10
 
     steps:
+      - name: Check if today's scheduled digest was already sent
+        id: guard
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "[INFO] Manual trigger detected — running full digest."
+            exit 0
+          fi
+          python3 - << 'EOF'
+          import json, os, time, urllib.request
+          from datetime import datetime, timedelta, timezone
+          today = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+          owner = os.environ["GITHUB_REPOSITORY_OWNER"]
+          repo = os.environ["GITHUB_REPOSITORY"].split("/")[-1]
+          url = f"https://{owner}.github.io/{repo}/dates.json?t={int(time.time())}"
+          already_sent = False
+          try:
+              with urllib.request.urlopen(url, timeout=10) as resp:
+                  dates = json.loads(resp.read().decode("utf-8"))
+                  if isinstance(dates, list) and today in dates:
+                      already_sent = True
+          except Exception as exc:
+              print(f"[WARN] Could not read dates.json ({exc}), proceeding with run.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"skip={'true' if already_sent else 'false'}\n")
+          if already_sent:
+              print(f"[INFO] Today's digest ({today}) was already published & sent — skipping backup run (0 API credits used).")
+          else:
+              print(f"[INFO] Today's digest ({today}) not sent yet — proceeding.")
+          EOF
+
       - name: Checkout repository
+        if: steps.guard.outputs.skip != 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: steps.guard.outputs.skip != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: 'pip'
 
       - name: Install dependencies
+        if: steps.guard.outputs.skip != 'true'
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: Install Playwright Chromium (only when no API key is configured)
+        if: steps.guard.outputs.skip != 'true'
         env:
           X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
@@ -41,7 +79,8 @@ jobs:
             playwright install-deps chromium
           fi
 
-      - name: Fetch 15 AI tutorials + 5 frontier news & build online reader
+      - name: Fetch 15 AI tutorials + 10 frontier news & build online reader
+        if: steps.guard.outputs.skip != 'true'
         env:
           X_AUTH_TOKEN: ${{ secrets.X_AUTH_TOKEN }}
           X_CT0: ${{ secrets.X_CT0 }}
@@ -61,6 +100,7 @@ jobs:
           python main.py --tutorials 15 --news 10 --site-dir site --site-url "$SITE_URL" --payload-out /tmp/digest_payload.json --no-email
 
       - name: Update historical dates.json archive index
+        if: steps.guard.outputs.skip != 'true'
         run: |
           python - << 'EOF'
           import json, os, re, urllib.request
@@ -85,6 +125,7 @@ jobs:
           EOF
 
       - name: Publish full-text reader to GitHub Pages (gh-pages)
+        if: steps.guard.outputs.skip != 'true'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -93,9 +134,11 @@ jobs:
           commit_message: "chore: publish daily AI digest reader"
 
       - name: Wait for GitHub Pages CDN deployment
+        if: steps.guard.outputs.skip != 'true'
         run: sleep 45
 
       - name: Send lightweight digest email with direct online links
+        if: steps.guard.outputs.skip != 'true'
         env:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
@@ -105,6 +148,7 @@ jobs:
         run: python main.py --send-payload /tmp/digest_payload.json
 
       - name: Prune media folders older than 7 days on gh-pages
+        if: steps.guard.outputs.skip != 'true'
         continue-on-error: true
         run: |
           git config user.name "github-actions[bot]"
