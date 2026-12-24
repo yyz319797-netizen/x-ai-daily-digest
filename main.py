@@ -26,6 +26,8 @@ import os
 import re
 import smtplib
 import sys
+import time
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, asdict, field
 from datetime import datetime, timedelta, timezone
 from email.header import Header
@@ -543,6 +545,90 @@ def extract_tweet_id(url: str) -> str:
     return m.group(1) if m else ""
 
 
+_TAVILY_EXHAUSTED = False
+
+
+def _search_urls_via_free_engines(query: str, time_range: str = "day", max_results: int = 12) -> List[str]:
+    """Zero-quota, API-key-free fallback URL discovery on x.com using DuckDuckGo (ddgs) + Bing RSS."""
+    found: List[str] = []
+    seen: set[str] = set()
+    ddg_query = query if "site:x.com" in query.lower() else f"site:x.com {query}"
+    timelimit = "d" if time_range == "day" else "w"
+
+    # 1) DuckDuckGo Search via ddgs
+    try:
+        from ddgs import DDGS
+
+        with DDGS() as ddgs:
+            for r in ddgs.text(ddg_query, timelimit=timelimit, max_results=max_results) or []:
+                href = (r.get("href") or r.get("url") or "").strip()
+                if href and href not in seen:
+                    seen.add(href)
+                    found.append(href)
+    except Exception as exc:
+        print(f"[WARN] DuckDuckGo 检索异常（将尝试 Bing RSS 兜底）：{exc}")
+
+    # 2) Bing RSS fallback if DuckDuckGo returned too few links
+    if len(found) < 4:
+        try:
+            rss_url = f"https://www.bing.com/search?q={quote(ddg_query)}&format=rss&count={max_results}"
+            resp = requests.get(
+                rss_url,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+                timeout=15,
+            )
+            if resp.status_code == 200 and resp.text.strip().startswith("<"):
+                root = ET.fromstring(resp.text)
+                for item in root.findall(".//item/link"):
+                    href = (item.text or "").strip()
+                    if href and href not in seen:
+                        seen.add(href)
+                        found.append(href)
+        except Exception as exc:
+            print(f"[WARN] Bing RSS 检索异常：{exc}")
+
+    return found
+
+
+def _search_x_urls(api_key: str, query: str, time_range: str = "day", max_results: int = 10) -> List[str]:
+    """Search x.com URLs via Tavily if quota available; seamlessly fall back to free engines on HTTP 432/429/402."""
+    global _TAVILY_EXHAUSTED
+    if api_key and not _TAVILY_EXHAUSTED:
+        try:
+            resp = requests.post(
+                "https://api.tavily.com/search",
+                json={
+                    "api_key": api_key,
+                    "query": query,
+                    "topic": "general",
+                    "search_depth": "basic",
+                    "time_range": time_range,
+                    "include_domains": ["x.com", "twitter.com"],
+                    "include_raw_content": False,
+                    "max_results": max_results,
+                },
+                timeout=30,
+            )
+            if resp.status_code in (401, 402, 429, 432):
+                _TAVILY_EXHAUSTED = True
+                print(f"[WARN] Tavily 返回 HTTP {resp.status_code}（额度已用完或受限），自动切换至免费无限制引擎（DuckDuckGo + Bing RSS）...")
+            else:
+                resp.raise_for_status()
+                results = resp.json().get("results", [])
+                return [(r.get("url") or "").strip() for r in results if (r.get("url") or "").strip()]
+        except requests.HTTPError as exc:
+            code = exc.response.status_code if exc.response is not None else 0
+            if code in (401, 402, 429, 432):
+                _TAVILY_EXHAUSTED = True
+                print(f"[WARN] Tavily 返回 HTTP {code}，自动切换至免费无限制引擎（DuckDuckGo + Bing RSS）...")
+            else:
+                print(f"[WARN] Tavily 请求失败（{exc}），改用免费引擎兜底...")
+        except Exception as exc:
+            print(f"[WARN] Tavily 请求异常（{exc}），改用免费引擎兜底...")
+
+    return _search_urls_via_free_engines(query, time_range=time_range, max_results=max(max_results, 12))
+
+
 def _fetch_tavily_category(
     api_key: str,
     queries: List[str],
@@ -560,27 +646,12 @@ def _fetch_tavily_category(
 
     def discover(time_range: str) -> None:
         for q in queries:
-            if len(candidate_urls) >= max(limit * 5, 45):
+            if len(candidate_urls) >= max(limit * 4, 36):
                 return
-            resp = requests.post(
-                "https://api.tavily.com/search",
-                json={
-                    "api_key": api_key,
-                    "query": q,
-                    "topic": "general",
-                    "search_depth": "basic",
-                    "time_range": time_range,
-                    "include_domains": ["x.com", "twitter.com"],
-                    "include_raw_content": False,
-                    "max_results": 10,
-                },
-                timeout=30,
-            )
-            resp.raise_for_status()
-            results = resp.json().get("results", [])
-            print(f"[DEBUG] [{category_label}] Tavily ({time_range}) 发现 {len(results)} 条候选链接")
-            for r in results:
-                raw_url = (r.get("url") or "").strip()
+            urls = _search_x_urls(api_key, q, time_range=time_range, max_results=10)
+            engine = "免费引擎" if _TAVILY_EXHAUSTED or not api_key else "Tavily"
+            print(f"[DEBUG] [{category_label}] {engine} ({time_range}) 发现 {len(urls)} 条候选链接")
+            for raw_url in urls:
                 if not raw_url:
                     continue
                 url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
@@ -588,14 +659,13 @@ def _fetch_tavily_category(
                 if not tid or tid in seen_ids_local or tid in exclude_ids:
                     continue
                 seen_ids_local.add(tid)
-                # Normalize canonical status URL
                 m = re.search(r"x\.com/([^/]+)/status/(\d+)", url)
                 canonical_url = f"https://x.com/{m.group(1)}/status/{m.group(2)}" if m else url
                 candidate_urls.append(canonical_url)
 
     # 先找近 24 小时，候选不足则扩展检索近一周（后续会按真实发布时间戳严格限制在今昨两天内）
     discover("day")
-    if len(candidate_urls) < limit * 3:
+    if len(candidate_urls) < limit * 2:
         discover("week")
 
     # 统一通过 fxtwitter 拉取干净的完整正文（拒绝 Tavily 网页杂乱 HTML）
@@ -716,7 +786,9 @@ def translate_to_chinese(text: str) -> str:
         chunks.append("\n\n".join(buf))
 
     translated_chunks: List[str] = []
-    for ch in chunks:
+    for idx_ch, ch in enumerate(chunks):
+        if idx_ch > 0:
+            time.sleep(0.6)
         try:
             translated_chunks.append(_translate_chunk_google(ch))
         except Exception as exc:
@@ -749,31 +821,12 @@ def fetch_watched_accounts(
         candidate_urls: List[str] = []
 
         for time_range in ("day", "week"):
-            if len(candidate_urls) >= 6:
+            if len(candidate_urls) >= 4:
                 break
-            try:
-                resp = requests.post(
-                    "https://api.tavily.com/search",
-                    json={
-                        "api_key": api_key,
-                        "query": f"x.com/{handle}/status",
-                        "topic": "general",
-                        "search_depth": "basic",
-                        "time_range": time_range,
-                        "include_domains": ["x.com", "twitter.com"],
-                        "include_raw_content": False,
-                        "max_results": 8,
-                    },
-                    timeout=30,
-                )
-                resp.raise_for_status()
-                results = resp.json().get("results", [])
-            except Exception as exc:
-                print(f"[WARN] 检索博主 @{handle} ({time_range}) 失败：{exc}")
-                continue
+            q_handle = f"site:x.com/{handle}/status" if (_TAVILY_EXHAUSTED or not api_key) else f"x.com/{handle}/status"
+            urls = _search_x_urls(api_key, q_handle, time_range=time_range, max_results=8)
 
-            for r in results:
-                raw_url = (r.get("url") or "").strip()
+            for raw_url in urls:
                 url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
                 m = re.search(r"x\.com/([^/]+)/status/(\d+)", url, flags=re.IGNORECASE)
                 if not m or m.group(1).lower() != handle.lower():
@@ -784,6 +837,7 @@ def fetch_watched_accounts(
                 seen_ids.add(tid)
                 candidate_urls.append(f"https://x.com/{m.group(1)}/status/{tid}")
 
+            # 仅在 Tavily 未耗尽且 day 已抓到候选时跳过 week，大幅节省 Tavily 额度
             if candidate_urls and time_range == "day":
                 break
 
@@ -862,20 +916,15 @@ def fetch_via_tavily(
 ) -> List[Post]:
     print(f"[INFO] 正在通过 Tavily + fxtwitter 检索：{news_limit} 条最新高热 AI 前沿资讯 + {tutorial_limit} 条中文 AI 教程/干货...")
     news_queries = [
-        "Claude Anthropic 发布 更新 新模型 新功能",
-        "Gemini Google AI 发布 更新 新模型",
-        "ChatGPT OpenAI GPT 发布 更新 新模型",
-        "DeepSeek Qwen 通义 Kimi 大模型 发布 开源 最新",
-        "Grok xAI Llama Meta AI 发布 更新 模型",
-        "AI 大模型 重磅 发布 官宣 突破 最新消息",
+        "Claude Anthropic Gemini Google AI 发布 更新 新模型",
+        "ChatGPT OpenAI GPT DeepSeek Qwen 大模型 发布 开源",
+        "Grok xAI Kimi AI 大模型 重磅 发布 官宣 最新消息",
     ]
     tutorial_queries = [
         "AI 教程 保姆级 手把手 实战 工作流",
-        "Claude Cursor Agent 教程 指南 开源 技巧",
-        "大模型 AI 编程 Skill MCP 提示词 干货 实测",
-        "AI 工具 自动化 部署 源码 完整教程",
-        "AI 视频 绘图 ComfyUI 提示词 实操 经验分享",
-        "OpenClaw Antigravity Claude Code 教程 实战",
+        "Claude Cursor Agent MCP Skill 教程 指南 开源",
+        "大模型 AI 编程 ComfyUI 视频 提示词 干货 实测",
+        "AI 工具 自动化 部署 Antigravity 源码 完整教程",
     ]
 
     seen_ids: set[str] = set()
@@ -964,7 +1013,6 @@ def enrich_with_llm(posts: List[Post]) -> List[Post]:
         print(f"[WARN] 大模型摘要生成失败，将直接展示完整正文：{exc}")
         _default_title_and_fulltext(posts)
     return posts
-
 
 # ---------------------------------------------------------------------------
 # Email Rendering & SMTP Delivery
