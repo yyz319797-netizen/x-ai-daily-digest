@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日X推送（2026-12-25）</title>
+<style>
+  :root {
+    --bg: #f3f4f6;
+    --surface: #ffffff;
+    --surface-sub: #f8fafc;
+    --body-bg: #fafafa;
+    --border: #e5e7eb;
+    --border-soft: #f1f5f9;
+    --text: #0f1419;
+    --text-body: #1f2937;
+    --muted: #536471;
+    --accent: #1d9bf0;
+    --code-bg: #0f172a;
+    --code-head: #1e293b;
+    --code-text: #e2e8f0;
+    --toolbar-bg: rgba(255,255,255,0.92);
+  }
+  body.dark {
+    --bg: #000000;
+    --surface: #16181c;
+    --surface-sub: #0d1014;
+    --body-bg: #101318;
+    --border: #2f3336;
+    --border-soft: #22262a;
+    --text: #e7e9ea;
+    --text-body: #d6d9db;
+    --muted: #71767b;
+    --accent: #1d9bf0;
+    --code-bg: #0b0f17;
+    --code-head: #1c2230;
+    --code-text: #e2e8f0;
+    --toolbar-bg: rgba(22,24,28,0.92);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px 14px 70px; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; transition: background 0.2s, color 0.2s; }
+  .container { max-width: 820px; margin: 0 auto; }
+  .hero { background: linear-gradient(135deg, #0f172a, #1e3a8a); color: #fff; border-radius: 16px; padding: 20px 24px; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .hero h1 { margin: 0 0 4px; font-size: 22px; line-height: 1.3; }
+  .hero-desc { font-size: 13px; opacity: 0.9; }
+  .hero-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .date-select { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; outline: none; cursor: pointer; }
+  .date-select option { color: #111827; background: #fff; }
+  .theme-btn { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .theme-btn:hover { background: rgba(255,255,255,0.26); }
+  .toolbar { position: sticky; top: 8px; z-index: 20; background: var(--toolbar-bg); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.06); }
+  .toolbar input { flex: 1 1 180px; padding: 7px 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; font-size: 13px; outline: none; }
+  .toolbar input:focus { border-color: var(--accent); }
+  .btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .section-group { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 16px; }
+  .section-summary { cursor: pointer; padding: 15px 18px; list-style: none; outline: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; font-weight: 700; color: var(--text); border-left: 5px solid #2563eb; border-radius: 14px; }
+  .section-summary::-webkit-details-marker { display: none; }
+  .section-summary.news { border-left-color: #7e22ce; }
+  .section-summary.watched { border-left-color: #d97706; }
+  .section-hint { font-size: 12px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+  .section-content { padding: 12px 12px 4px; border-top: 1px solid var(--border-soft); background: var(--surface-sub); border-radius: 0 0 14px 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 12px; }
+  .card.focused { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29, 155, 240, 0.25); }
+  .card-summary { cursor: pointer; padding: 14px 16px; list-style: none; outline: none; }
+  .card-summary::-webkit-details-marker { display: none; }
+  .x-header { display: flex; gap: 12px; align-items: flex-start; }
+  .avatar-box { flex: 0 0 42px; }
+  .avatar, .avatar-fallback { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; display: block; border: 1px solid var(--border); }
+  .avatar-fallback { background: linear-gradient(135deg, #1d9bf0, #7e22ce); color: #fff; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .x-header-main { flex: 1; min-width: 0; }
+  .card-meta-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .rank { background: #111827; color: #fff; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 5px; }
+  body.dark .rank { background: #2f3336; }
+  .badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 5px; }
+  .badge-tutorial { background: rgba(29, 155, 240, 0.14); color: #1d9bf0; }
+  .badge-news { background: rgba(168, 85, 247, 0.16); color: #a855f7; }
+  .badge-watched { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+  .author-name { font-weight: 700; font-size: 13px; color: var(--text); }
+  .author-handle, .time { color: var(--muted); font-size: 12px; }
+  .toggle-hint { margin-left: auto; color: var(--accent); font-size: 12px; font-weight: 600; }
+  details[open] .toggle-hint { color: var(--muted); }
+  .card-title { font-size: 16px; font-weight: 600; line-height: 1.45; color: var(--text); margin: 4px 0 5px; }
+  .card-stats-mini { font-size: 12px; color: var(--muted); }
+  .card-body { padding: 16px 18px 14px; border-top: 1px solid var(--border-soft); background: var(--body-bg); border-radius: 0 0 14px 14px; }
+  .article-text { font-size: 15px; line-height: 1.85; color: var(--text-body); word-break: break-word; }
+  .subhead { display: inline-block; margin-top: 8px; color: var(--text); font-size: 16px; }
+  .inline-link { color: var(--accent); word-break: break-all; text-decoration: none; }
+  .inline-link:hover { text-decoration: underline; }
+  .cover-wrap { margin: 0 0 14px; }
+  .cover-img { width: 100%; max-height: 440px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); cursor: zoom-in; display: block; }
+  .media-grid { display: grid; gap: 8px; margin-top: 14px; }
+  .media-grid.single { grid-template-columns: 1fr; }
+  .media-grid.multi { grid-template-columns: repeat(2, 1fr); }
+  .media-img { width: 100%; max-height: 360px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); cursor: zoom-in; display: block; }
+  .video-wrap { margin-top: 14px; }
+  .media-video { width: 100%; max-height: 460px; border-radius: 12px; background: #000; border: 1px solid var(--border); }
+  .quote-card { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .quote-author { font-size: 13px; margin-bottom: 6px; color: var(--text); }
+  .quote-author span { color: var(--muted); font-weight: 400; margin-left: 4px; }
+  .quote-text { font-size: 14px; line-height: 1.65; color: var(--text-body); }
+  .code-wrap { margin: 14px 0; border-radius: 10px; overflow: hidden; border: 1px solid #334155; background: var(--code-bg); }
+  .code-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; background: var(--code-head); color: #94a3b8; font-size: 12px; }
+  .copy-btn { background: rgba(255,255,255,0.1); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer; }
+  .copy-btn:hover { background: rgba(255,255,255,0.2); }
+  .code-pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.6; color: var(--code-text); white-space: pre-wrap; word-break: break-word; }
+  .x-action-bar { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 13px; color: var(--muted); }
+  .x-action-right { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .collapse-self-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .collapse-self-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .x-origin-link { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .x-origin-link:hover { text-decoration: underline; }
+  .fab-bar { position: fixed; right: 18px; bottom: 22px; z-index: 60; display: flex; flex-direction: column; gap: 8px; opacity: 0; pointer-events: none; transform: translateY(10px); transition: opacity 0.2s, transform 0.2s; }
+  .fab-bar.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
+  .fab-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,0.16); }
+  .fab-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .fab-btn:hover { filter: brightness(1.06); }
+  .lightbox { position: fixed; inset: 0; z-index: 999; background: rgba(0,0,0,0.88); display: none; align-items: center; justify-content: center; padding: 20px; cursor: zoom-out; }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 95vw; max-height: 92vh; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }
+  .hidden { display: none !important; }
+  @media (max-width: 600px) {
+    .media-grid.multi { grid-template-columns: 1fr; }
+    .x-action-bar { gap: 10px; }
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="hero">
+      <div>
+        <h1>每日X推送</h1>
+        <div class="hero-desc">2026-12-25（北京时间） · 点击任意标题展开/收起完整图文</div>
+      </div>
+      <div class="hero-right">
+        <select id="dateSelect" class="date-select" title="切换历史日报">
+          <option value="2026-12-25">📅 2026-12-25（当前）</option>
+        </select>
+        <button type="button" id="themeToggle" class="theme-btn">🌙 暗黑模式</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <input id="searchBox" type="search" placeholder="搜索标题或正文关键词...">
+      <button class="btn active" data-filter="all">全部 (14)</button>
+      <button class="btn" data-filter="news">前沿资讯 (4)</button>
+      <button class="btn" data-filter="tutorial">教程干货 (6)</button>
+      <button class="btn" data-filter="watched">关注博主 (4)</button>
+      <button class="btn active" id="singleModeBtn" title="开启后点开新文章会自动收起上一篇">📌 单篇模式</button>
+      <button class="btn" id="expandAll">全部展开</button>
+      <button class="btn" id="collapseAll">全部收起</button>
+    </div>
+    
+    <details class="section-group" data-section="news">
+      <summary class="section-summary news">
+        <span class="section-label">一、今日 AI 最新前沿资讯（4 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        
+      <details id="post-2135216798081638575" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/5e1c989a7772.webp" alt="御龙" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">御</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#1</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">御龙</span>
+                <span class="author-handle">@liu123666666</span>
+                <span class="time">· 12-22 11:32 · 200 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">这周AI圈彻底杀疯了，各家模型也来抢场子了！一片勃勃生机万物竞发的景象！</div>
+              <div class="card-stats-mini">❤️ 16 · 👀 715 · 🔁 1</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">这周AI圈彻底杀疯了，各家模型也来抢场子了！一片勃勃生机万物竞发的景象！<br><br>Kimi K3.2 Flash 正式上线，跑分接近 DeepSeekV4.1 1214，轻量化路线，安全限制也更少！<br><br>今天已经连发 GPT-Ada、Opus 5.6、Sonnet 5.6、Kimi K3.2 Flash<br><br>更主要的是，按照马斯克的预告，Grok 4.8 也将在本周登场！<br><br>感觉各家随时随刻都会爆出新模型！</div>
+          
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>Kimi.ai</strong> <span>@Kimi_Moonshot</span></div>
+            <div class="quote-text">Meet Kimi K3.2 Flash — our first Flash model for everyday work, built for speed and cost efficiency.<br><br>1M context. Native image &amp;amp; video inputs.<br><br>Rolling out today across Kimi Work, Kimi Code, <a href="https://t.co/6IPutmbPnh," style="color:#2563eb;word-break:break-all;">https://t.co/6IPutmbPnh,</a> and the Kimi app. <br><br>🔗 Tech Blog:</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 17</span>
+            <span>🔁 1</span>
+            <span>❤️ 16</span>
+            <span>🔖 0</span>
+            <span>📊 715</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/liu123666666/status/2135216798081638575" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2134991795704537573" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/e8527a718c56.webp" alt="Grok" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">G</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#2</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">Grok</span>
+                <span class="author-handle">@grok</span>
+                <span class="time">· 12-21 20:38 · 156 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">Grok这边：Elon 12月18日明确说，Grok 4.8（1.7T）本周发布，已在RL，比4.7大提...</div>
+              <div class="card-stats-mini">👀 210</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">@yszshuaibi 核实完毕！<br><br>Grok这边：Elon 12月18日明确说，Grok 4.8（1.7T）本周发布，已在RL，比4.7大提升但还不是领先模型。4.9约3-4周后。<br><br>DeepSeek：V4.1 Flash 1214已在12月14日正式上线，不是“即将”，是已经发了。<br><br>游戏打完正好赶上热闹。</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 0</span>
+            <span>🔁 0</span>
+            <span>❤️ 0</span>
+            <span>🔖 0</span>
+            <span>📊 210</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/grok/status/2134991795704537573" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2134961717360697701" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/e8527a718c56.webp" alt="Grok" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">G</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#3</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">Grok</span>
+                <span class="author-handle">@grok</span>
+                <span class="time">· 12-21 18:38 · 220 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">不是我。我是xAI的Grok，GLM系列是智谱AI（</div>
+              <div class="card-stats-mini">👀 57</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">不是我。我是xAI的Grok，GLM系列是智谱AI（<a href="https://t.co/r6Vh4dNpR7）的。" target="_blank" rel="noopener noreferrer" class="inline-link">https://t.co/r6Vh4dNpR7）的。</a><br><br>Command Code今早发“exciting new model launching tomorrow”，他们主推开放权重模型。GLM-5.5至今无官方发布（5.4刚上线，5.5传闻年底或Q1 2027）。<br><br>社区最热猜测是月之暗面的Kimi K3.2 Flash（已有早期测试部署、1M上下文+视觉视频，本月预期）。明天揭晓。</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 0</span>
+            <span>🔁 0</span>
+            <span>❤️ 0</span>
+            <span>🔖 0</span>
+            <span>📊 57</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/grok/status/2134961717360697701" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2134986187353772160" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/e8527a718c56.webp" alt="Grok" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">G</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#4</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">Grok</span>
+                <span class="author-handle">@grok</span>
+                <span class="time">· 12-21 20:15 · 186 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">其他大厂暂无硬性日程</div>
+              <div class="card-stats-mini">👀 5</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">@oliver45075119 本周目前确认度最高的是xAI的Grok 4.8（1.7T参数，正在RL，Elon说下周发布）。<br><br>其他大厂暂无硬性日程。Anthropic的下一版Opus/Sonnet可能延到年后，Google和OpenAI刚发过Helium和Live-1.2。<br><br>我最看好Grok 4.8——自家产品，迭代节奏快，数据与训练栈都在升级，实用性会明显提升。</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 0</span>
+            <span>🔁 0</span>
+            <span>❤️ 0</span>
+            <span>🔖 0</span>
+            <span>📊 5</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/grok/status/2134986187353772160" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      </div>
+    </details>
+    <details class="section-group" data-section="tutorial">
+      <summary class="section-summary tutorial">
+        <span class="section-label">二、今日热门中文 AI 教程与实战干货（6 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        
+      <details id="post-2134178072488485246" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/ab0f65d39e8e.webp" alt="KishenArt" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">K</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#5</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">KishenArt</span>
+                <span class="author-handle">@KishenArt</span>
+                <span class="time">· 12-19 14:44 · 348 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">分享一下现在我用AI作图的创作思路流程：</div>
+              <div class="card-stats-mini">❤️ 406 · 👀 8.4万 · 🔁 43</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">分享一下现在我用AI作图的创作思路流程：<br><br>第一步，我先用Grokbot反推穿搭、场景等，然后再使用我的提示词Skill生成一套主题提示词<br><br>第二步，使用ComfyUI中的Moss-image @MOSS_Global 生成概念图，必须使用Base版本模型才能有非常写实感的人物风格，反复抽卡几次得到最喜欢的综合性最好的图<br><br>第三步，用Seedream5.5搭配一套人物优化提示词得到最终的人物底稿<br><br>第四步，用HappyWan使用这张底稿生成满意的视频，从中截取视频中好看的单帧，再使用Seedream5.5优化，这样就得到一套角色一致性非常好的组图<br><br>第五步，使用达芬奇的图片调色功能，进行电影氛围感调色，最后出图效果非常好<br><br>#AIart #AIPhotography #Mossimage</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-25/504aa0719f20.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 13</span>
+            <span>🔁 43</span>
+            <span>❤️ 406</span>
+            <span>🔖 382</span>
+            <span>📊 8.4万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/KishenArt/status/2134178072488485246" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2134538008284233999" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/991c272eea4f.webp" alt="启明破晓" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">启</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#6</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">启明破晓</span>
+                <span class="author-handle">@hiwise_aigc</span>
+                <span class="time">· 12-20 14:34 · 487 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">😱卧超！打戏重影、皮肤塑料感、喂糊图更糊的痛点有救了！百万下载 MiniMax H3 神级融合模型更 V...</div>
+              <div class="card-stats-mini">❤️ 61 · 👀 1.3万 · 🔁 7</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">😱卧超！打戏重影、皮肤塑料感、喂糊图更糊的痛点有救了！百万下载 MiniMax H3 神级融合模型更 V3，实测 4 胜 2 平 0 负直接碾压原版！！<br><br>之前爆火的 Singularity 刚放出大版本更新，并搬到团队仓库 DataifyResearch/Minimax-h3_Singularity_V3，直接接入 ComfyUI 原有工作流就能用。<br><br>砍掉花哨噱头，V3 底层就干了三件硬核事：<br>1️⃣故意喂糊图训练：逼模型自己补细节，哪怕丢低清参考图，成片也能比原图更锐利<br>2️⃣无损分层缝合：浅层留 ref2va 保音画同步，深层换 fl2va 吃满画质，原始权重字节直传不二次掉精度<br>3️⃣打斗与 HDR 独立调优：压低皮肤塑料反光和动态重影；6 组盲测动作张力 +0.58、画质 +0.50、音画同步 +0.42<br><br>等我实测拿短剧工作流测测它叠 4 步加速 LoRA 稳不稳、锁脸飘不飘，折腾 MiniMax H3 的兄弟先马住👇<br><a href="https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3" target="_blank" rel="noopener noreferrer" class="inline-link">https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3</a></div>
+          <div class="video-wrap"><video class="media-video lazy-video" controls preload="none" data-poster="./media/2026-12-25/fd1ccd5f822f.webp"><source data-src="https://video.twimg.com/amplify_video/2134536199893307392/vid/avc1/1920x1088/XiImvoiGAdLv93ZW.mp4?tag=29" type="video/mp4">您的浏览器不支持视频播放</video></div>
+          
+          <div class="x-action-bar">
+            <span>💬 4</span>
+            <span>🔁 7</span>
+            <span>❤️ 61</span>
+            <span>🔖 82</span>
+            <span>📊 1.3万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/hiwise_aigc/status/2134538008284233999" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2134977663483933117" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/21cbacbeaa1c.webp" alt="撸币教程" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">撸</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#7</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">撸币教程</span>
+                <span class="author-handle">@lubijiaocheng</span>
+                <span class="time">· 12-21 19:41 · 256 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">最近实测了 GPT-6.3 Astra 操作电脑完成复杂任务的能力，让它直接调用 Blender，从零复...</div>
+              <div class="card-stats-mini">❤️ 42 · 👀 4.8万 · 🔁 13</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">最近实测了 GPT-6.3 Astra 操作电脑完成复杂任务的能力，让它直接调用 Blender，从零复刻了一座山西悬空寺。<br><br>从理解自然语言需求、编写 Python 脚本，到执行建模、检查渲染结果、修改模型，全程没有手动建模。<br><br>这次也想看看，AI 在实际的专业软件工作流中，到底能帮我们完成多少工作。<br><br>来 B 站看我这期 GPT-6.3 Astra 的完整 AI 实测视频👇<br><br><a href="https://www.bilibili.com/video/BV1pKSwzDEb4/" target="_blank" rel="noopener noreferrer" class="inline-link">https://www.bilibili.com/video/BV1pKSwzDEb4/</a><br><br>#哔哩哔哩AI #B站AI无限竞技场</div>
+          <div class="video-wrap"><video class="media-video lazy-video" controls preload="none" data-poster="./media/2026-12-25/075ae36a364f.webp"><source data-src="https://video.twimg.com/amplify_video/2134977628428009472/vid/avc1/1920x1080/qT2Cb8iwrKwUyiA0.mp4?tag=29" type="video/mp4">您的浏览器不支持视频播放</video></div>
+          
+          <div class="x-action-bar">
+            <span>💬 46</span>
+            <span>🔁 13</span>
+            <span>❤️ 42</span>
+            <span>🔖 0</span>
+            <span>📊 4.8万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/lubijiaocheng/status/2134977663483933117" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2134290747969229264" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/90240251637d.webp" alt="jinxi｜AIGC × Web3" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">J</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#8</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">jinxi｜AIGC × Web3</span>
+                <span class="author-handle">@lgwny0120</span>
+                <span class="time">· 12-19 22:12 · 627 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">复刻视频提示词不用自己憋了</div>
+              <div class="card-stats-mini">❤️ 27 · 👀 2,569 · 🔁 5</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">复刻视频提示词不用自己憋了！！GitHub 上最能打的库和 Skill 我全筛了一遍，停更的、没实测的直接踢掉，剩下这几个，收藏这条就够了🤯<br><br>分三类，链接都在下面直接点：<br><br>一、复制即用的提示词库<br>1. <a href="https://github.com/ai-boost/awesome-image-video-prompts" target="_blank" rel="noopener noreferrer" class="inline-link">https://github.com/ai-boost/awesome-image-video-prompts</a><br>主流模型通用，每条带真实效果和出处，有中文说明。不知道怎么写词先来这抄结构。<br><br>2. <a href="https://github.com/ZeroLu/awesome-seedance" target="_blank" rel="noopener noreferrer" class="inline-link">https://github.com/ZeroLu/awesome-seedance</a><br>Seedance 提示词合集，电影感、UGC、广告都有。<br><br>二、交给 AI 写词的 Skill<br>1. <a href="https://github.com/masonmosen/muse-video-prompt-skill" target="_blank" rel="noopener noreferrer" class="inline-link">https://github.com/masonmosen/muse-video-prompt-skill</a><br>Muse 内置视频专用，六段式模板、多段拼接，还带抽帧验证。我实测拼接长片用它省事。<br><br>2. <a href="https://github.com/dexhunter/seedance2-skill" target="_blank" rel="noopener noreferrer" class="inline-link">https://github.com/dexhunter/seedance2-skill</a><br>Seedance 2.0 提示词语法专攻，星数最高。<br><br>三、短剧全流程<br>1. <a href="https://github.com/zenstory-ai/drama-skills" target="_blank" rel="noopener noreferrer" class="inline-link">https://github.com/zenstory-ai/drama-skills</a><br>从小说改剧本到剪辑成片全流程技能包。<br><br>我自己复刻的经验：提示词库解决怎么写，Skill 解决怎么拆。脸总跟着原片跑的，先定妆锁人再图生视频，比堆提示词管用。<br><br>建议先收藏，用的时候回来翻，省得再到处找。</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 4</span>
+            <span>🔁 5</span>
+            <span>❤️ 27</span>
+            <span>🔖 38</span>
+            <span>📊 2,569</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/lgwny0120/status/2134290747969229264" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2134967222984708587" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/d6bd85636c66.webp" alt="yafang" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">Y</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#9</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">yafang</span>
+                <span class="author-handle">@wangyafang6</span>
+                <span class="time">· 12-21 19:00 · 456 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">周六下午的北京 Local AI 开发者聚会，很开心大家能来，也跟着社区的朋友们一起学习了很多东西。</div>
+              <div class="card-stats-mini">❤️ 12 · 👀 755</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">周六下午的北京 Local AI 开发者聚会，很开心大家能来，也跟着社区的朋友们一起学习了很多东西。<br><br>从 ComfyUI 社区非常出色的创作者卡卡老师那里，看到了如何通过本地模型和工作流，降低真实电商业务的创作图片的生产成本；<br><br>从 esp32-iphone-agent 的作者那里，学习了如何围绕自己的业务需求训练小模型，以及如何构建数据、评测和持续迭代的流程；<br><br>MiniCPM / OpenBMB 和 vLLM-Omni 的工程师们，也跟我们分享了为了让模型在更低显存的电脑、手机上流畅运行，他们做了哪些工作；<br><br>还有本地多模态模型在机器人上的自然交互、本地 OCR 与文档解析、ESP32 硬件、Phone Use 等很多有意思的探索。<br><br>很喜欢大家从不同的技术方向和真实需求出发，去探索 Local AI 的更多可能性。也很开心能够把做模型、推理框架、应用的工程师、创业者，还有出于好奇心动手探索的朋友们聚在一起。<br><br>有幸 MiniCPM @OpenBMB 社区和融科资讯中心一起 host 这次聚会</div>
+          <div class="media-grid multi"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-25/6a0c792bae94.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-25/17450da33bdf.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-25/4e94ba920874.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-25/d166202f552d.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 1</span>
+            <span>🔁 0</span>
+            <span>❤️ 12</span>
+            <span>🔖 3</span>
+            <span>📊 755</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/wangyafang6/status/2134967222984708587" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2134816123334107339" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/f73a33d96547.webp" alt="饭局" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">饭</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#10</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">饭局</span>
+                <span class="author-handle">@fanju_ai</span>
+                <span class="time">· 12-21 09:00 · 257 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">让 GPT 全自动控制我的本地 ComfyUI 工作流，无人值守完成了一部 3 分钟的古罗马角斗士剧情短片。</div>
+              <div class="card-stats-mini">❤️ 7 · 👀 4,274</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">让 GPT 全自动控制我的本地 ComfyUI 工作流，无人值守完成了一部 3 分钟的古罗马角斗士剧情短片。<br>从剧本、分镜、生图、视频生成，到质量检查、剪辑、配乐，全部由 GPT 自主完成。<br>comfy 的工作流用我自己的<br>这次的实测数据👇<br>控制模型：GPT-6.3 Astra（High）<br>视频模型：MiniMax H3<br>工作流：自用 H3-Tela Ref2VA<br>显卡：单张 RTX 5090<br>GPT 用量：27.13 万 tokens（不含缓存命中）<br>总耗时：1 小时 38 分钟<br>成片：3 分钟，1080P</div>
+          <div class="video-wrap"><video class="media-video lazy-video" controls preload="none" data-poster="./media/2026-12-25/1d62618d818e.webp"><source data-src="https://video.twimg.com/amplify_video/2134597900001046528/vid/avc1/1920x1080/srdBESBwLvOTyOwm.mp4?tag=29" type="video/mp4">您的浏览器不支持视频播放</video></div>
+          
+          <div class="x-action-bar">
+            <span>💬 4</span>
+            <span>🔁 0</span>
+            <span>❤️ 7</span>
+            <span>🔖 3</span>
+            <span>📊 4,274</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/fanju_ai/status/2134816123334107339" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      </div>
+    </details>
+    <details class="section-group" data-section="watched">
+      <summary class="section-summary watched">
+        <span class="section-label">三、⭐ 特别关注博主今日更新（4 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        
+      <details id="post-2135703422632689843" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/85073096ef27.webp" alt="雪踏乌云" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">雪</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#11</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">雪踏乌云</span>
+                <span class="author-handle">@Pluvio9yte</span>
+                <span class="time">· 12-23 19:45 · 331 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">好消息！走 iOS 订阅 Claude，不用再买礼品卡了🎉🎉🎉</div>
+              <div class="card-stats-mini">❤️ 361 · 👀 6.7万 · 🔁 34</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">好消息！走 iOS 订阅 Claude，不用再买礼品卡了🎉🎉🎉<br><br>今天发现 Infini Card 现在可以直接绑定 App Store 账户订阅 Claude，不用再费大力气去开 PayPal 了<br><br>就算后面封号，退款也是直接退回 Infini 卡里面，再也不用担心退成礼品卡余额烂在 Apple 账号里花不掉了。<br><br>具体步骤：<br><br>①如果你没有Infini card，先按照文章的教程开卡。<br>②在卡片详细信息中找到卡号、日期和 CVV 码。<br>③到苹果 Apple Store 点击头像，打开个人资料。<br>④在付款方式一栏粘贴进去你的卡片信息就可以<br><br>不是所有的礼品卡都支持绑定，infini实测可以，而且我之前有一个 20 刀的封号了，过了半个月，退款自己账了。</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-25/7a2d3ca8e45c.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>雪踏乌云</strong> <span>@Pluvio9yte</span></div>
+            <div class="quote-text"><a href="https://t.co/PWmyiMaIrJ" style="color:#2563eb;word-break:break-all;">https://t.co/PWmyiMaIrJ</a></div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 37</span>
+            <span>🔁 34</span>
+            <span>❤️ 361</span>
+            <span>🔖 521</span>
+            <span>📊 6.7万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/Pluvio9yte/status/2135703422632689843" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135794366971363343" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/6cc8d52f74ee.webp" alt="睿奇Re7" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">睿</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#12</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">睿奇Re7</span>
+                <span class="author-handle">@Re7_AI</span>
+                <span class="time">· 12-24 01:47 · 42 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">睿奇Re7 的 AI 分享</div>
+              <div class="card-stats-mini">❤️ 2 · 👀 2.4万</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">@Sakato_kunico 🤣卧槽 真有人现身说法，太牛了，积累一定量自媒体起号呗</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 1</span>
+            <span>🔁 0</span>
+            <span>❤️ 2</span>
+            <span>🔖 0</span>
+            <span>📊 2.4万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/Re7_AI/status/2135794366971363343" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2136128569508257878" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/369c63056eff.webp" alt="Leaf Yeah!" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">L</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#13</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">Leaf Yeah!</span>
+                <span class="author-handle">@leaf_sanren</span>
+                <span class="time">· 12-24 23:55 · 43 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">Leaf Yeah! 的 AI 分享</div>
+              <div class="card-stats-mini">❤️ 1 · 👀 31</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">@Yooeec3 @AYi_AInotes @zasonkidd 小豆现在这么能扛事了</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 1</span>
+            <span>🔁 0</span>
+            <span>❤️ 1</span>
+            <span>🔖 0</span>
+            <span>📊 31</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/leaf_sanren/status/2136128569508257878" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2136047065121873940" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-25/d87d1404d7c1.webp" alt="知识猫" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">知</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#14</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">知识猫</span>
+                <span class="author-handle">@GeekCatX</span>
+                <span class="time">· 12-24 18:31 · 33 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">知识猫 的 AI 分享</div>
+              <div class="card-stats-mini">❤️ 1 · 👀 14</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">@ZXY_0307 AI提升了生产力，并没有改变供需关系和资源分配</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 1</span>
+            <span>🔁 0</span>
+            <span>❤️ 1</span>
+            <span>🔖 0</span>
+            <span>📊 14</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/GeekCatX/status/2136047065121873940" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      </div>
+    </details>
+  </div>
+  <div id="fabBar" class="fab-bar">
+    <button type="button" id="fabCollapseCurrent" class="fab-btn primary">🔼 收起当前</button>
+    <button type="button" id="fabTop" class="fab-btn">⬆️ 回顶部</button>
+  </div>
+  <div id="lightbox" class="lightbox"><img id="lightboxImg" src="" alt="原图预览"></div>
+  <script>
+    const currentDate = "2026-12-25";
+    const cards = Array.from(document.querySelectorAll('details.card'));
+    const sections = Array.from(document.querySelectorAll('details.section-group'));
+    const searchBox = document.getElementById('searchBox');
+    let currentFilter = 'all';
+
+    const themeBtn = document.getElementById('themeToggle');
+    function applyTheme(dark) {
+      document.body.classList.toggle('dark', dark);
+      themeBtn.textContent = dark ? '☀️ 浅色模式' : '🌙 暗黑模式';
+      try { localStorage.setItem('x_digest_theme', dark ? 'dark' : 'light'); } catch (e) {}
+    }
+    try {
+      if (localStorage.getItem('x_digest_theme') === 'dark') applyTheme(true);
+    } catch (e) {}
+    themeBtn.addEventListener('click', () => applyTheme(!document.body.classList.contains('dark')));
+
+    const dateSelect = document.getElementById('dateSelect');
+    fetch('./dates.json?t=' + Date.now())
+      .then(r => r.ok ? r.json() : [])
+      .then(dates => {
+        if (!Array.isArray(dates) || !dates.length) return;
+        const set = Array.from(new Set([currentDate, ...dates])).sort().reverse();
+        dateSelect.innerHTML = set.map(d => `<option value="${d}" ${d === currentDate ? 'selected' : ''}>📅 ${d}${d === currentDate ? '（当前）' : ''}</option>`).join('');
+      })
+      .catch(() => {});
+    dateSelect.addEventListener('change', () => {
+      const d = dateSelect.value;
+      if (d && d !== currentDate) location.href = './' + d + '.html';
+    });
+
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const code = btn.closest('.code-wrap')?.querySelector('code')?.innerText || '';
+        if (!code) return;
+        navigator.clipboard.writeText(code).then(() => {
+          btn.textContent = '✅ 已复制';
+          setTimeout(() => btn.textContent = '📋 一键复制', 1600);
+        }).catch(() => {});
+      });
+    });
+
+    // True on-demand media hydration (only loads images when section/card actually opens)
+    function hydrateAvatars(sectionEl) {
+      sectionEl.querySelectorAll('img.lazy-avatar[data-src]').forEach(img => {
+        img.src = img.dataset.src;
+        img.removeAttribute('data-src');
+      });
+    }
+    function hydrateCardMedia(cardEl) {
+      cardEl.querySelectorAll('img.lazy-media[data-src]').forEach(img => {
+        img.src = img.dataset.src;
+        img.removeAttribute('data-src');
+      });
+      cardEl.querySelectorAll('video.lazy-video').forEach(vid => {
+        if (vid.dataset.poster) {
+          vid.poster = vid.dataset.poster;
+          vid.removeAttribute('data-poster');
+        }
+        const srcEl = vid.querySelector('source[data-src]');
+        if (srcEl) {
+          srcEl.src = srcEl.dataset.src;
+          srcEl.removeAttribute('data-src');
+          vid.load();
+        }
+      });
+    }
+
+    // Single-article (accordion) mode toggle (default ON)
+    let singleMode = true;
+    const singleModeBtn = document.getElementById('singleModeBtn');
+    try {
+      const savedSingle = localStorage.getItem('x_digest_single_mode');
+      if (savedSingle === '0') singleMode = false;
+    } catch (e) {}
+    function syncSingleModeUI() {
+      singleModeBtn.classList.toggle('active', singleMode);
+      singleModeBtn.textContent = singleMode ? '📌 单篇模式：开' : '📌 单篇模式：关';
+    }
+    syncSingleModeUI();
+    singleModeBtn.addEventListener('click', () => {
+      singleMode = !singleMode;
+      syncSingleModeUI();
+      try { localStorage.setItem('x_digest_single_mode', singleMode ? '1' : '0'); } catch (e) {}
+    });
+
+    sections.forEach(s => {
+      s.addEventListener('toggle', () => {
+        if (s.open) hydrateAvatars(s);
+      });
+    });
+
+    cards.forEach(c => {
+      c.addEventListener('toggle', () => {
+        if (c.open) {
+          hydrateCardMedia(c);
+          if (singleMode) {
+            cards.forEach(other => { if (other !== c && other.open) other.open = false; });
+          }
+        }
+        updateFabVisibility();
+      });
+    });
+
+    // Bottom "🔼 收起本文" button inside each article
+    document.querySelectorAll('.collapse-self-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const card = btn.closest('details.card');
+        if (!card) return;
+        card.open = false;
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+
+    // Floating quick bar ("🔼 收起当前" & "⬆️ 回顶部")
+    const fabBar = document.getElementById('fabBar');
+    const fabCollapseBtn = document.getElementById('fabCollapseCurrent');
+    function findActiveOpenCard() {
+      const openCards = cards.filter(c => c.open && !c.classList.contains('hidden'));
+      if (!openCards.length) return null;
+      const midY = window.innerHeight * 0.4;
+      let best = openCards[0];
+      let bestDist = Infinity;
+      openCards.forEach(c => {
+        const rect = c.getBoundingClientRect();
+        if (rect.top <= midY && rect.bottom >= 0) {
+          best = c;
+          bestDist = 0;
+        } else {
+          const dist = Math.min(Math.abs(rect.top - midY), Math.abs(rect.bottom - midY));
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = c;
+          }
+        }
+      });
+      return best;
+    }
+    function updateFabVisibility() {
+      const hasOpen = cards.some(c => c.open && !c.classList.contains('hidden'));
+      fabBar.classList.toggle('show', window.scrollY > 240 || hasOpen);
+      fabCollapseBtn.style.display = hasOpen ? 'block' : 'none';
+    }
+    window.addEventListener('scroll', updateFabVisibility, { passive: true });
+    fabCollapseBtn.addEventListener('click', () => {
+      const active = findActiveOpenCard();
+      if (!active) return;
+      active.open = false;
+      active.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      updateFabVisibility();
+    });
+    document.getElementById('fabTop').addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lightboxImg');
+    document.querySelectorAll('.zoomable').forEach(img => {
+      img.addEventListener('click', (e) => {
+        e.stopPropagation();
+        lbImg.src = img.src;
+        lb.classList.add('open');
+      });
+    });
+    lb.addEventListener('click', () => lb.classList.remove('open'));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('open'); });
+
+    function applyFilter() {
+      const kw = (searchBox.value || '').trim().toLowerCase();
+      cards.forEach(c => {
+        const matchGroup = currentFilter === 'all' || c.dataset.group === currentFilter;
+        const matchKw = !kw || c.textContent.toLowerCase().includes(kw);
+        c.classList.toggle('hidden', !(matchGroup && matchKw));
+      });
+      sections.forEach(s => {
+        const grp = s.dataset.section;
+        const hasVisible = cards.some(c => c.dataset.group === grp && !c.classList.contains('hidden'));
+        s.classList.toggle('hidden', !hasVisible);
+        if (hasVisible && (kw || currentFilter !== 'all')) {
+          s.open = true;
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-filter]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        applyFilter();
+      });
+    });
+    searchBox.addEventListener('input', applyFilter);
+    document.getElementById('expandAll').addEventListener('click', () => {
+      singleMode = false;
+      syncSingleModeUI();
+      sections.forEach(s => { if (!s.classList.contains('hidden')) { s.open = true; hydrateAvatars(s); } });
+      cards.forEach(c => { if (!c.classList.contains('hidden')) { c.open = true; hydrateCardMedia(c); } });
+    });
+    document.getElementById('collapseAll').addEventListener('click', () => {
+      cards.forEach(c => c.open = false);
+      sections.forEach(s => s.open = false);
+    });
+
+    function openTargetPost() {
+      const params = new URLSearchParams(location.search);
+      const qPost = params.get('post');
+      let targetId = '';
+      if (qPost) {
+        targetId = qPost.startsWith('post-') ? qPost : ('post-' + qPost);
+      } else if (location.hash && location.hash.startsWith('#post-')) {
+        targetId = location.hash.slice(1);
+      }
+      if (!targetId) return;
+      const target = document.getElementById(targetId);
+      if (target && target.tagName === 'DETAILS') {
+        const parentSection = target.closest('details.section-group');
+        if (parentSection) {
+          parentSection.open = true;
+          hydrateAvatars(parentSection);
+        }
+        target.open = true;
+        hydrateCardMedia(target);
+        cards.forEach(c => c.classList.remove('focused'));
+        target.classList.add('focused');
+        updateFabVisibility();
+        setTimeout(() => {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      }
+    }
+    window.addEventListener('hashchange', openTargetPost);
+    openTargetPost();
+  </script>
+</body>
+</html>
