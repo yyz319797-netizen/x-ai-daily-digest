@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日X推送（2026-12-27）</title>
+<style>
+  :root {
+    --bg: #f3f4f6;
+    --surface: #ffffff;
+    --surface-sub: #f8fafc;
+    --body-bg: #fafafa;
+    --border: #e5e7eb;
+    --border-soft: #f1f5f9;
+    --text: #0f1419;
+    --text-body: #1f2937;
+    --muted: #536471;
+    --accent: #1d9bf0;
+    --code-bg: #0f172a;
+    --code-head: #1e293b;
+    --code-text: #e2e8f0;
+    --toolbar-bg: rgba(255,255,255,0.92);
+  }
+  body.dark {
+    --bg: #000000;
+    --surface: #16181c;
+    --surface-sub: #0d1014;
+    --body-bg: #101318;
+    --border: #2f3336;
+    --border-soft: #22262a;
+    --text: #e7e9ea;
+    --text-body: #d6d9db;
+    --muted: #71767b;
+    --accent: #1d9bf0;
+    --code-bg: #0b0f17;
+    --code-head: #1c2230;
+    --code-text: #e2e8f0;
+    --toolbar-bg: rgba(22,24,28,0.92);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px 14px 70px; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; transition: background 0.2s, color 0.2s; }
+  .container { max-width: 820px; margin: 0 auto; }
+  .hero { background: linear-gradient(135deg, #0f172a, #1e3a8a); color: #fff; border-radius: 16px; padding: 20px 24px; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .hero h1 { margin: 0 0 4px; font-size: 22px; line-height: 1.3; }
+  .hero-desc { font-size: 13px; opacity: 0.9; }
+  .hero-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .date-select { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; outline: none; cursor: pointer; }
+  .date-select option { color: #111827; background: #fff; }
+  .theme-btn { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .theme-btn:hover { background: rgba(255,255,255,0.26); }
+  .toolbar { position: sticky; top: 8px; z-index: 20; background: var(--toolbar-bg); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.06); }
+  .toolbar input { flex: 1 1 180px; padding: 7px 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; font-size: 13px; outline: none; }
+  .toolbar input:focus { border-color: var(--accent); }
+  .btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .section-group { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 16px; }
+  .section-summary { cursor: pointer; padding: 15px 18px; list-style: none; outline: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; font-weight: 700; color: var(--text); border-left: 5px solid #2563eb; border-radius: 14px; }
+  .section-summary::-webkit-details-marker { display: none; }
+  .section-summary.news { border-left-color: #7e22ce; }
+  .section-summary.watched { border-left-color: #d97706; }
+  .section-hint { font-size: 12px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+  .section-content { padding: 12px 12px 4px; border-top: 1px solid var(--border-soft); background: var(--surface-sub); border-radius: 0 0 14px 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 12px; }
+  .card.focused { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29, 155, 240, 0.25); }
+  .card-summary { cursor: pointer; padding: 14px 16px; list-style: none; outline: none; }
+  .card-summary::-webkit-details-marker { display: none; }
+  .x-header { display: flex; gap: 12px; align-items: flex-start; }
+  .avatar-box { flex: 0 0 42px; }
+  .avatar, .avatar-fallback { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; display: block; border: 1px solid var(--border); }
+  .avatar-fallback { background: linear-gradient(135deg, #1d9bf0, #7e22ce); color: #fff; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .x-header-main { flex: 1; min-width: 0; }
+  .card-meta-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .rank { background: #111827; color: #fff; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 5px; }
+  body.dark .rank { background: #2f3336; }
+  .badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 5px; }
+  .badge-tutorial { background: rgba(29, 155, 240, 0.14); color: #1d9bf0; }
+  .badge-news { background: rgba(168, 85, 247, 0.16); color: #a855f7; }
+  .badge-watched { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+  .author-name { font-weight: 700; font-size: 13px; color: var(--text); }
+  .author-handle, .time { color: var(--muted); font-size: 12px; }
+  .toggle-hint { margin-left: auto; color: var(--accent); font-size: 12px; font-weight: 600; }
+  details[open] .toggle-hint { color: var(--muted); }
+  .card-title { font-size: 16px; font-weight: 600; line-height: 1.45; color: var(--text); margin: 4px 0 5px; }
+  .card-stats-mini { font-size: 12px; color: var(--muted); }
+  .card-body { padding: 16px 18px 14px; border-top: 1px solid var(--border-soft); background: var(--body-bg); border-radius: 0 0 14px 14px; }
+  .article-text { font-size: 15px; line-height: 1.85; color: var(--text-body); word-break: break-word; }
+  .subhead { display: inline-block; margin-top: 8px; color: var(--text); font-size: 16px; }
+  .inline-link { color: var(--accent); word-break: break-all; text-decoration: none; }
+  .inline-link:hover { text-decoration: underline; }
+  .cover-wrap { margin: 0 0 14px; }
+  .cover-img { width: 100%; max-height: 440px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); cursor: zoom-in; display: block; }
+  .media-grid { display: grid; gap: 8px; margin-top: 14px; }
+  .media-grid.single { grid-template-columns: 1fr; }
+  .media-grid.multi { grid-template-columns: repeat(2, 1fr); }
+  .media-img { width: 100%; max-height: 360px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); cursor: zoom-in; display: block; }
+  .video-wrap { margin-top: 14px; }
+  .media-video { width: 100%; max-height: 460px; border-radius: 12px; background: #000; border: 1px solid var(--border); }
+  .quote-card { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .quote-author { font-size: 13px; margin-bottom: 6px; color: var(--text); }
+  .quote-author span { color: var(--muted); font-weight: 400; margin-left: 4px; }
+  .quote-text { font-size: 14px; line-height: 1.65; color: var(--text-body); }
+  .code-wrap { margin: 14px 0; border-radius: 10px; overflow: hidden; border: 1px solid #334155; background: var(--code-bg); }
+  .code-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; background: var(--code-head); color: #94a3b8; font-size: 12px; }
+  .copy-btn { background: rgba(255,255,255,0.1); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer; }
+  .copy-btn:hover { background: rgba(255,255,255,0.2); }
+  .code-pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.6; color: var(--code-text); white-space: pre-wrap; word-break: break-word; }
+  .x-action-bar { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 13px; color: var(--muted); }
+  .x-action-right { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .collapse-self-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .collapse-self-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .x-origin-link { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .x-origin-link:hover { text-decoration: underline; }
+  .fab-bar { position: fixed; right: 18px; bottom: 22px; z-index: 60; display: flex; flex-direction: column; gap: 8px; opacity: 0; pointer-events: none; transform: translateY(10px); transition: opacity 0.2s, transform 0.2s; }
+  .fab-bar.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
+  .fab-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,0.16); }
+  .fab-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .fab-btn:hover { filter: brightness(1.06); }
+  .lightbox { position: fixed; inset: 0; z-index: 999; background: rgba(0,0,0,0.88); display: none; align-items: center; justify-content: center; padding: 20px; cursor: zoom-out; }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 95vw; max-height: 92vh; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }
+  .hidden { display: none !important; }
+  @media (max-width: 600px) {
+    .media-grid.multi { grid-template-columns: 1fr; }
+    .x-action-bar { gap: 10px; }
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="hero">
+      <div>
+        <h1>每日X推送</h1>
+        <div class="hero-desc">2026-12-27（北京时间） · 点击任意标题展开/收起完整图文</div>
+      </div>
+      <div class="hero-right">
+        <select id="dateSelect" class="date-select" title="切换历史日报">
+          <option value="2026-12-27">📅 2026-12-27（当前）</option>
+        </select>
+        <button type="button" id="themeToggle" class="theme-btn">🌙 暗黑模式</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <input id="searchBox" type="search" placeholder="搜索标题或正文关键词...">
+      <button class="btn active" data-filter="all">全部 (30)</button>
+      <button class="btn" data-filter="news">前沿资讯 (10)</button>
+      <button class="btn" data-filter="tutorial">教程干货 (15)</button>
+      <button class="btn" data-filter="watched">关注博主 (5)</button>
+      <button class="btn active" id="singleModeBtn" title="开启后点开新文章会自动收起上一篇">📌 单篇模式</button>
+      <button class="btn" id="expandAll">全部展开</button>
+      <button class="btn" id="collapseAll">全部收起</button>
+    </div>
+    
+    <details class="section-group" data-section="news">
+      <summary class="section-summary news">
+        <span class="section-label">一、今日 AI 最新前沿资讯（10 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        
+      <details id="post-2135701958682165732" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/70ee71c20ce9.webp" alt="高静宇 | AI 落地" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">高</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#1</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">高静宇 | AI 落地</span>
+                <span class="author-handle">@gaojingyu</span>
+                <span class="time">· 12-23 19:40 · 377 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">DeepSeek 在 OpenRouter 上的用量，大到让我有点看不懂了。</div>
+              <div class="card-stats-mini">❤️ 466 · 👀 22.0万 · 🔁 5</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">DeepSeek 在 OpenRouter 上的用量，大到让我有点看不懂了。<br><br>最新一周的 Token 用量排行榜：<br><br>🥇 DeepSeek V4.1 Flash 1214：131 万亿<br>🥈 DeepSeek V4.1 Flash 1017：39.5 万亿<br>🥉 DeepSeek V4.1 Flash：11.5 万亿<br><br>第一名 131 万亿，第二名到第十名加起来才 95.7 万亿。<br><br>论智能水平，DeepSeek 距离 OpenAI、Anthropic、Google 的旗舰模型还有不小的差距。<br><br>国内用 DeepSeek 我能理解，毕竟有些模型又是封号，又是封地区的。<br><br>但我很好奇，在国外能正常使用 GPT、Claude、Gemini 的朋友，你们为什么还会选择 DeepSeek？<br><br>单纯因为便宜，还是很多工作用 DeepSeek 就已经足够了？</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 266</span>
+            <span>🔁 5</span>
+            <span>❤️ 466</span>
+            <span>🔖 66</span>
+            <span>📊 22.0万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/gaojingyu/status/2135701958682165732" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135250839354867944" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/fb109efeca01.webp" alt="香港老雷" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">香</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#2</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">香港老雷</span>
+                <span class="author-handle">@btcmos</span>
+                <span class="time">· 12-22 13:47 · 103 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">一个残酷的最新事实：</div>
+              <div class="card-stats-mini">❤️ 349 · 👀 10.7万 · 🔁 9</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">一个残酷的最新事实：<br><br>Claude–Opus 5.6的发布直接让所有中国大模型的天真的塌了！<br><br>因为哪怕是免费版的Sonnet 5.6，编程能力也强于GPT、Gemini，更强于Kimi、Qwen和豆包。</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 216</span>
+            <span>🔁 9</span>
+            <span>❤️ 349</span>
+            <span>🔖 49</span>
+            <span>📊 10.7万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/btcmos/status/2135250839354867944" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135548695730868405" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/7f57d185bbc4.webp" alt="赵主任" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">赵</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#3</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">赵主任</span>
+                <span class="author-handle">@Fomoooomi</span>
+                <span class="time">· 12-23 09:31 · 100 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">DeepSeek 最新版追平 GPT6.2。</div>
+              <div class="card-stats-mini">❤️ 137 · 👀 6.0万 · 🔁 4</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">卧槽！！！<br><br>DeepSeek 最新版追平 GPT6.2。<br><br>GPT6.2 是 11 月 17 日发布，GPT6.3 是 12 月 11 日发布。<br><br>也就是说中国大模型与美国大模型的差距只有一个月了！</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 77</span>
+            <span>🔁 4</span>
+            <span>❤️ 137</span>
+            <span>🔖 18</span>
+            <span>📊 6.0万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/Fomoooomi/status/2135548695730868405" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135173625485623306" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/038cc874fe71.webp" alt="邦法" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">邦</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#4</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">邦法</span>
+                <span class="author-handle">@bangbuilds</span>
+                <span class="time">· 12-22 08:40 · 210 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">Claude Opus 5.6 可能是 Anthropic 最矛盾的一次更新。</div>
+              <div class="card-stats-mini">❤️ 30 · 👀 8,427 · 🔁 1</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">Claude Opus 5.6 可能是 Anthropic 最矛盾的一次更新。<br><br>跑分更高了，使用额度翻倍了，但已经有开发者吐槽，聊天不如 5.5，文案能力糟糕，人物建模翻车。<br><br>Anthropic 前几天刚承认，曾在不告知用户的情况下削弱模型的回答能力。<br><br>GPT-6.3 Astra 也深陷降智争议。<br><br>AI 行业正在进入一个荒诞的时代：<br><br>实验室里的模型越来越接近 AGI，付费用户手里的模型却越来越接近人工客服。</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 26</span>
+            <span>🔁 1</span>
+            <span>❤️ 30</span>
+            <span>🔖 3</span>
+            <span>📊 8,427</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/bangbuilds/status/2135173625485623306" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135003604264407210" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/1454097cb4c1.webp" alt="陈跑跑" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">陈</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#5</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">陈跑跑</span>
+                <span class="author-handle">@hgg1668</span>
+                <span class="time">· 12-21 21:25 · 297 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">GitHub 上一个一揽 22.6K Stars 的开源狠货，直接叫 AI 替你接手 Telegram、...</div>
+              <div class="card-stats-mini">❤️ 13 · 👀 1,813 · 🔁 3</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">GitHub 上一个一揽 22.6K Stars 的开源狠货，直接叫 AI 替你接手 Telegram、QQ、微信机器人！<br><br>这项目唤作 LangBot，把 ChatGPT、Claude、DeepSeek 这些 AI 模型统统塞进聊天软件，让机器人自个儿回消息、管社群、答问题。<br><br>Telegram、QQ、微信、企业微信、飞书、钉钉、Discord 这些平台一个个都罩得住，Docker 一键就能部署，另外还捎带个免服务器的云端版。<br><br>弄社群、管 Telegram 频道、当 AI 客服的，真值得收进收藏！<br><br>传送门：<a href="https://github.com/langbot-app/LangBot" target="_blank" rel="noopener noreferrer" class="inline-link">https://github.com/langbot-app/LangBot</a></div>
+          <div class="media-grid multi"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/c49c7cdf080a.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/b47aee35c404.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 15</span>
+            <span>🔁 3</span>
+            <span>❤️ 13</span>
+            <span>🔖 13</span>
+            <span>📊 1,813</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/hgg1668/status/2135003604264407210" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135216798081638575" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/5e1c989a7772.webp" alt="御龙" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">御</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#6</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">御龙</span>
+                <span class="author-handle">@liu123666666</span>
+                <span class="time">· 12-22 11:32 · 200 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">这周AI圈彻底杀疯了，各家模型也来抢场子了！一片勃勃生机万物竞发的景象！</div>
+              <div class="card-stats-mini">❤️ 16 · 👀 718 · 🔁 1</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">这周AI圈彻底杀疯了，各家模型也来抢场子了！一片勃勃生机万物竞发的景象！<br><br>Kimi K3.2 Flash 正式上线，跑分接近 DeepSeekV4.1 1214，轻量化路线，安全限制也更少！<br><br>今天已经连发 GPT-Ada、Opus 5.6、Sonnet 5.6、Kimi K3.2 Flash<br><br>更主要的是，按照马斯克的预告，Grok 4.8 也将在本周登场！<br><br>感觉各家随时随刻都会爆出新模型！</div>
+          
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>Kimi.ai</strong> <span>@Kimi_Moonshot</span></div>
+            <div class="quote-text">Meet Kimi K3.2 Flash — our first Flash model for everyday work, built for speed and cost efficiency.<br><br>1M context. Native image &amp;amp; video inputs.<br><br>Rolling out today across Kimi Work, Kimi Code, <a href="https://t.co/6IPutmbPnh," style="color:#2563eb;word-break:break-all;">https://t.co/6IPutmbPnh,</a> and the Kimi app. <br><br>🔗 Tech Blog:</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 16</span>
+            <span>🔁 1</span>
+            <span>❤️ 16</span>
+            <span>🔖 0</span>
+            <span>📊 718</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/liu123666666/status/2135216798081638575" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135008875695006014" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/133ac5b8f939.webp" alt="小家" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">小</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#7</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">小家</span>
+                <span class="author-handle">@xiaojia77888</span>
+                <span class="time">· 12-21 21:45 · 135 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">问个蠢问题：</div>
+              <div class="card-stats-mini">❤️ 9 · 👀 6,250</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">问个蠢问题：<br><br>DeepSeek V4.1 Flash 1214 开源第一了<br><br>千问 Qwen4-35B-A3B 给到百万上下文<br><br>GLM-5.3 写代码也起飞了<br><br>本地部署 Token 随便烧<br><br>那么我们为什么还要每个月还在给 Claude、GPT 交 200 刀呢🤔</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 12</span>
+            <span>🔁 0</span>
+            <span>❤️ 9</span>
+            <span>🔖 0</span>
+            <span>📊 6,250</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/xiaojia77888/status/2135008875695006014" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135208958520356909" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/47f96af02654.webp" alt="林序 Kieran" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">林</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#8</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">林序 Kieran</span>
+                <span class="author-handle">@linxuKieran</span>
+                <span class="time">· 12-22 11:01 · 281 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">OpenAI 和 Anthropic 这波交锋，最尴尬的恐怕是每个月交 500 美元的 ChatGPT ...</div>
+              <div class="card-stats-mini">❤️ 10 · 👀 1,412</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">OpenAI 和 Anthropic 这波交锋，最尴尬的恐怕是每个月交 500 美元的 ChatGPT Pro 用户。🤣<br><br>北京时间昨晚 22:08，OpenAI 发布 Voyager 和 GPT-Ada，仅向少数企业和科研机构开放。<br><br>仅仅过了 5 小时 28 分钟，Anthropic 直接甩出 Opus 5.6 和 Sonnet 5.6。<br><br>全档付费用户都能用，API 价格不变，符合条件的付费用户圣诞期间额度最高翻倍。<br><br>甚至连白嫖党都用上了 Sonnet 5.6。<br><br>同样是熬夜等新模型，花 500 刀的还在到处找评测，花 20 刀的已经开始写评测了。</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 15</span>
+            <span>🔁 0</span>
+            <span>❤️ 10</span>
+            <span>🔖 0</span>
+            <span>📊 1,412</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/linxuKieran/status/2135208958520356909" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135146546358264222" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/133ac5b8f939.webp" alt="小家" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">小</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#9</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">小家</span>
+                <span class="author-handle">@xiaojia77888</span>
+                <span class="time">· 12-22 06:53 · 95 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">怎么都在说OpenAI发布了新模型？</div>
+              <div class="card-stats-mini">❤️ 4 · 👀 5,521</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">一觉醒来：<br><br>怎么都在说OpenAI发布了新模型？<br><br>怎么都在说Kimi今天要发布新模型？<br><br>怎么都在说Anthropic 暴跌？<br><br>@grok 帮我核实一下是不是真的，以及还有没有其他大事</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 3</span>
+            <span>🔁 0</span>
+            <span>❤️ 4</span>
+            <span>🔖 0</span>
+            <span>📊 5,521</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/xiaojia77888/status/2135146546358264222" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135906769088180524" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/2c5c41a245b9.webp" alt="洛天" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">洛</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#10</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">洛天</span>
+                <span class="author-handle">@Luo__Tian</span>
+                <span class="time">· 12-24 09:13 · 2,414 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">Gemini 4 Neon 2 曝光！传闻本周发布，性能追平 Claude Opus 5.6，价格更便宜</div>
+              <div class="card-stats-mini">❤️ 4 · 👀 606</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          <div class="cover-wrap"><img class="cover-img zoomable lazy-media" data-src="./media/2026-12-27/241db7df1c8b.webp" alt="长文封面" decoding="async" referrerpolicy="no-referrer"></div>
+          <div class="article-text">Gemini 4个新模型爆料：Gemini 4 Neon 2、Gemini 4 Hydrogen Fast、Gemini Embedding 2 Flash、Gemini Flash Tool Retrieval<br><br>11 月 18 日，Google 正式发布 Gemini 4 Neon<br><br>12 月 18 日，刚好过去一个月，Google Cloud 的配额列表中就出现了一个新的模型标识符<br><br>gemini-4-neon-2-qcd<br><br>而就在今天下午，海外已经有博主爆料，Gemini 4 Neon 2 将于本周发布，性能达到 Claude Opus 5.6 的水平，同时价格更加便宜<br><br>我总结了一下这几天的爆料记录，发现 Neon 2 确实有迹可循，而且 Google 可能还藏着另外三款新模型<br><br><strong class="subhead">【一、Google 一次性泄露了四款新模型！】</strong><br><br>北京时间 12 月 22 日中午 12:41，长期追踪 AI 模型更新的博主 Stats Wire 发推表示，他从 Google 公开的元数据中发现了四款尚未公布的 Gemini 模型或变体<br><br>• Gemini 4 Neon 2<br><br>• Gemini 4 Hydrogen Fast<br><br>• Gemini Embedding 2 Flash<br><br>• Gemini Flash Tool Retrieval<br><br>从命名上来看，Hydrogen Fast 可能是 Hydrogen 的高速版本，Embedding 2 Flash 可能是更加轻量、低成本的向量嵌入模型，最后一个则可能与工具检索有关<br><br>当然，这四个名称最终是否都会作为独立模型上线，目前还不确定<br><br>其中最值得关注的自然是 Gemini 4 Neon 2<br><br><strong class="subhead">【二、9000 多份历史数据中，只有 Neon 出现了第二代标识】</strong><br><br>12 月 23 日上午 11:20，Stats Wire 再次发推，公布了关于 Neon 2 的进一步证据<br><br>早在 12 月 18 日，他的模型追踪程序就在 Google Cloud 的配额列表中捕获了这个标识符<br><br>gemini-4-neon-2-qcd<br><br>为了确认这个数字 2 有没有特殊含义，他还分析了超过 9000 份历史配额快照，结果发现<br><br>• 没有 Gemini 4 Carbon 2<br><br>• 没有 Gemini 4 Argon 2<br><br>• 没有 Gemini 4 Hydrogen 2<br><br>• 只有 Gemini 4 Neon 2<br><br>如果 Google 只是按照统一的命名规则给模型添加版本编号，那么其他几款模型理论上也有可能出现类似的标识<br><br>但是目前仅在 Neon 上发现了这个编号，所以很有可能是 Google 正在单独测试 Neon 升级版本<br><br><strong class="subhead">【三、Google DeepMind 副总裁也在昨天的访谈中谈到了 Neon 的升级】</strong><br><br>另一个比较巧合的时间点是 12 月 22 日<br><br>Google DeepMind 副总裁、负责 Gemini 后训练的 Melvin Johnson，在 a16z 最新一期访谈中谈到了 Google 接下来的模型迭代方向<br><br>他表示，目前快速发布模型的好处在于，团队可以根据用户反馈迅速推出后续更新，修复现有模型的问题<br><br>对于 Neon，他特别提到，用户已经非常喜欢这款模型的某些能力，而团队完全可以在这些方面做得更好<br><br>访谈原视频，从 00:51 开始讨论模型迭代<br><br>另外，Google 同一天发布的官方采访文章中，还透露了一些关于 Gemini 训练的细节<br><br>目前 Google 已经有超过 10 万名工程师转向以 Agent 为主的工作流程，内部团队每天都会对模型进行盲测<br><br>今天模型在实际工作中犯的错误，明天就可能成为新的训练任务<br><br>这或许也能解释为什么最近两个月 Google 的模型更新速度突然快了这么多<br><br><strong class="subhead">【四、性能追平 Opus 5.6，价格更便宜】</strong><br><br>关于这一点，我觉得可以先看看目前两款模型的价格<br><br>以下为标准 API 价格，单位为美元 / 百万 Token<br><br><div class="code-wrap"><div class="code-head"><span>代码 / 提示词</span><button type="button" class="copy-btn">📋 一键复制</button></div><pre class="code-pre"><code>| 模型 | 输入价格 | 输出价格 |
+| --- | --- | --- |
+| Claude Opus 5.6 | $4 | $20 |
+| Gemini 4 Neon | $3 | $15 |
+| Gemini 4 Neon 2 | 暂未公布 | 暂未公布 |</code></pre></div><br><br>Google 官方定价 ｜ Anthropic 官方定价<br><br>实际上，第一代 Neon 的输入和输出单价就已经比 Opus 5.6 便宜了 25%<br><br>所以即使 Neon 2 完全维持上一代的定价，也能够满足爆料中价格更加便宜这一条件<br><br>真正值得期待的还是性能，尤其是编程、长时间 Agent 任务以及复杂推理方面的表现<br><br>不过目前爆料的博主并没有提供任何跑分、内部测试截图或者具体的定价信息<br><br>截至北京时间 12 月 23 日晚，Google 的官方模型列表和更新日志中也没有出现 Neon 2<br><br><strong class="subhead">【写在最后】</strong><br><br>感觉 Google 最近两个月的更新速度确实有点夸张了<br><br>从 Argon、Carbon、Hydrogen、Neon，再到 12 月 18 日刚刚发布的 Helium，现在又冒出来一个 Neon 2<br><br>尤其是 Neon，距离上一代发布才刚刚过去一个月<br><br>我个人还是比较期待这次更新的，毕竟 Google 已经把 Gemini 深度整合到了 Antigravity、搜索、办公软件以及自家的云服务中<br><br>如果 Neon 2 真能在维持现有价格的情况下，把编程和 Agent 能力拉到 Opus 5.6 的水平，再配合 Helium 作为低成本的子 Agent 并行执行任务<br><br>那明年 Google 在 AI 编程这块就真的很有竞争力了，目前手头几个学生pro号也能正式投入生产了！</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 0</span>
+            <span>🔁 0</span>
+            <span>❤️ 4</span>
+            <span>🔖 0</span>
+            <span>📊 606</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/Luo__Tian/status/2135906769088180524" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      </div>
+    </details>
+    <details class="section-group" data-section="tutorial">
+      <summary class="section-summary tutorial">
+        <span class="section-label">二、今日热门中文 AI 教程与实战干货（15 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        
+      <details id="post-2003594706291171695" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/0333edfa25a4.webp" alt="宝玉" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">宝</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#11</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">宝玉</span>
+                <span class="author-handle">@dotey</span>
+                <span class="time">· 12-24 06:32 · 3,716 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">唐杰 @jietang 是清华大学教授、智谱（GLM 系列模型出自他们家）AI 首席科学家，也是国内最懂...</div>
+              <div class="card-stats-mini">❤️ 1,653 · 👀 39.3万 · 🔁 464</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">唐杰 @jietang 是清华大学教授、智谱（GLM 系列模型出自他们家）AI 首席科学家，也是国内最懂大模型的人之一。他刚发了长微博（见评论），谈 2025 年对大模型的感悟。<br><br>有意思的是，唐杰和 Andrej Karpathy 的观察有不少共鸣，但也有一些不同的侧重点。两个顶级专家的视角放在一起看，能看出更完整的图景。<br><br>内容比较长，但有句话我要特别放在前面高亮一下：<br>&gt; AI 模型应用的第一性原理不应该是创造新的 App，它的本质是 AGI 替代人类工作，因此研发替代不同工种的 AI 是应用的关键<br><br>如果你是在做 AI 应用开发，应该反复思考一下这句话：AI 应用的第一性原理不是创造新产品，而是替代人类工作。想清楚这一点，很多事情的优先级就清楚了。<br><br>唐杰的核心观点有七层逻辑。<br><br>---<br><br>第一层：预训练没死，只是不再是唯一主角<br><br>预训练仍然是让模型掌握世界知识和基础推理能力的根基。<br><br>更多的数据、更大的参数、更饱和的计算，依然是提升模型智商最高效的办法。这就像还在长身体的孩子，饭量（算力）和营养（数据）必须管够，这是物理规律，没法绕弯。<br><br>但光有智商不行，现在的模型有个毛病：容易“偏科”。为了刷榜单（Benchmark），很多模型都在针对性地做题，导致在真实复杂的场景下反而不好用。这好比孩子上完九年义务教育（预训练）后，必须把他扔到真实的职场里去实习，去处理那些书本上没有的烂摊子，这才是真本事。<br><br>所以接下来的重点是“中后训练”（Mid and Post training）。中后训练这两个阶段负责「激活」模型的能力，尤其是长尾场景的对齐能力。<br><br>什么是长尾场景？就是那些不常见但真实存在的需求。比如帮律师整理某类特殊合同、帮医生分析某种罕见病的影像。这些场景在通用测试集里占比很小，但在真实应用中至关重要。<br><br>通用 benchmark 一方面评测了模型效果，但也可能让很多模型过拟合。这和 Karpathy 说的「训练在测试集上是一门新艺术」观点一致。大家都在刷榜，但榜单刷了高分不等于能解决真实问题。<br><br>---<br><br>第二层：Agent 是从「学生」到「打工人」的跨越<br><br>唐杰用了个形象的比喻：<br>&gt; 如果没有 Agent 能力，大模型就是个“理论博士”。一个人书读得再多，读到了博士后，如果不能动手解决问题，那也只是知识的容器，产生不了生产力。<br><br>这个比喻精准。预训练是上课，强化学习是刷题，但这些都还在「学习阶段」。Agent 是让模型真正「干活」的关键，是进入真实世界、产生实际价值的门槛。<br><br>不同 Agent 环境的泛化和迁移并不容易。你在一个代码环境里训出来的能力，换到浏览器环境就不一定好使。现在最简单的办法，还是不断堆更多环境的数据，针对不同环境做强化学习。<br><br>以前我们做 Agent，是给模型外挂各种工具。现在的趋势是，直接把使用工具的数据写进模型的“DNA”里去训练。<br><br>这听起来有点笨，但确实是当下最有效的路径。<br><br>Karpathy 也把 Agent 列为今年最重要的变化之一，他以 Claude Code 为例，强调 Agent 要能「住在你电脑里」，调用工具、循环执行、解决复杂问题。<br><br>---<br><br>第三层：记忆是刚需，但怎么做还没想清楚<br><br>唐杰花了不少篇幅讲记忆。他认为，模型要在真实环境中落地，记忆能力是必须的。<br><br>他把人类记忆分成四层：<br>- 短期记忆，对应前额叶<br>- 中期记忆，对应海马体<br>- 长期记忆，分布在大脑皮层<br>- 人类历史记忆，对应维基百科和史书<br><br>AI 也要模仿这个机制，大模型对应的可能是：<br>- Context 窗口 → 短期记忆<br>- RAG 检索 → 中期记忆<br>- 模型参数 → 长期记忆<br><br>一个思路是「压缩记忆」，把重要信息精简后存在 context 里。目前的“超长上下文”只是解决了短期记忆，相当于把它能用的“便签纸”变长了。如果未来 context 窗口足够长，短中长期记忆都有可能实现。<br><br>但有个更难的问题：怎么更新模型自身的知识？怎么改参数？这还是个未解难题。<br><br>---<br><br>第四层：在线学习和自我评估，可能是下一个 Scaling 范式<br><br>这一段是唐杰观点里最前瞻的部分。<br><br>现在的模型是“离线”的，训练好就不变了。这有几个问题：模型不能真正自我迭代，重新训练浪费资源，还会丢掉很多交互数据。<br><br>理想情况是什么？模型能在线学习，边用边学，越用越聪明。<br><br>但要实现这一点，有个前置条件：模型要知道自己对不对。这就是「自我评估」。如果模型能判断自己的输出质量，哪怕是概率性地判断，它就知道了优化目标，就能自我改进。<br><br>唐杰认为，构建模型的自我评价机制是个难题，但也可能是下一个 scaling 范式的方向。他用了几个词：continual learning、real time learning、online learning。<br><br>这和 Karpathy 提到的 RLVR 有一定呼应。RLVR 之所以有效，正是因为有「可验证的奖励」，模型能知道自己对不对。如果这个机制能泛化到更多场景，在线学习就有可能实现。<br><br>---<br><br>第五层：AI 应用的第一性原理是「替代工种」<br><br>这是对我启发最大的一句话：<br>&gt; AI 模型应用的第一性原理不应该是创造新的 App，它的本质是 AGI 替代人类工作，因此研发替代不同工种的 AI 是应用的关键<br><br>AI 的本质不是创造新的 App，而是替代人类工作。<br><br>两条路：<br>1. 把以前需要人参与的软件 AI 化。<br>2. 创造对齐人类某个工种的 AI 软件，直接替代人类工作。<br><br>Chat 已经部分替代了搜索，同时还融合了情感交互，下一步就是替代客服、替代初级程序员、替代数据分析师。<br><br>所以，明年 2026 年的爆发点在于“AI 替代不同工种”。<br><br>创业者要思考的不是“我要开发个什么软件给用户用”，而是“我要造一个什么样的 AI 员工，去帮老板把某个岗位的人力成本砍掉”。<br><br>换句话说，别老想着做一个「AI+X」的新产品，先想想哪些人类工作可以被替代，再倒推产品形态。<br><br>这和 Karpathy 关于「Cursor for X」的观察遥相呼应。Cursor 本质上是「程序员这个工种的 AI 化」，那么各行各业都会出现类似的东西。<br><br>---<br><br>第六层：领域大模型是个「伪命题」<br><br>这个观点可能会让一些人不舒服，但唐杰说得很直接：领域大模型就是个伪命题。都 AGI 了，哪有什么“领域专用（domain-specific）AGI”？<br><br>之所以有领域大模型存在，是因为应用企业不愿意在 AI 模型公司面前认输，希望用领域 know-how 构建护城河，把 AI 驯化为工具。<br><br>但 AI 的本质是「海啸」，走到哪里都会把一切卷进去。一定会有领域公司主动走出护城河，被卷进 AGI 的世界。领域的数据、流程、Agent 数据，慢慢都会进入主模型。<br><br>当然 AGI 还没实现之前，领域模型会长时间存在。但这个时间窗口有多长？不好说，AI 发展实在太快了。<br><br>---<br><br>第七层：多模态和具身智能，前景光明但道路艰难<br><br>多模态肯定是未来。但当下的问题是：它对提升 AGI 的智能上限帮助有限。<br><br>文本、多模态、多模态生成，可能还是分开发展更高效。当然，探索三者结合需要勇气和钱。<br><br>具身智能（机器人）更难。难点和 Agent 一样：通用性。你教会机器人在 A 场景干活，换个场景又不行了。怎么办？采数据、合成数据，都不容易，还贵。<br><br>怎么办？采数据，或者合成数据。都不容易，都贵。但反过来，一旦数据规模上去了，通用能力出来了，自然就形成门槛。<br><br>还有个问题往往被忽略：机器人本身也是个问题。不稳定、故障频繁，这些硬件问题也在限制具身智能的发展。<br><br>唐杰预判 2026 年这些都将取得长足进步。<br><br>---<br><br>把唐杰这篇文章串起来，其实是一张相当清晰的路线图：<br>当下，预训练 scaling 依然有效，但要更重视对齐和长尾能力。<br>近期，Agent 是关键突破口，让模型从&quot;会说&quot;进化到&quot;会做&quot;。<br>中期，记忆系统和在线学习是必修课，模型要学会自我评估和迭代。<br>长期，工种替代是应用的本质，领域护城河会被 AGI 冲垮。<br>远景，多模态和具身各自发展，等待技术和数据的成熟。<br><br>---<br><br>把唐杰和 Karpathy 的观点放在一起看，能看出几个共识：<br><br>第一，2025 年的核心变化是训练范式的升级，从「预训练为主」变成「多阶段协同」。<br><br>第二，Agent 是里程碑，是模型从学习走向干活的关键跨越。<br><br>第三，benchmark 刷分和真实能力之间有鸿沟，这个问题越来越被重视。<br><br>第四，AI 应用的本质是替代或增强人类工种，不是为了做 App 而做 App。<br><br>不同的侧重点也有意思。Karpathy 更关注「AI 是什么形状的智能」这个哲学问题，唐杰更关注「怎么让模型在真实场景落地」的工程问题。一个偏「理解」，一个偏「实现」。<br><br>两个视角都需要。理解清楚了，才知道方向对不对；工程跟上了，才能把想法变成现实。<br><br>2026 年，会很精彩。</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/1c095803f321.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>宝玉</strong> <span>@dotey</span></div>
+            <div class="quote-text">Andrej Karpathy 是 OpenAI 联合创始人、前特斯拉 AI 总监，也是全球最有影响力的 AI 研究者之一。他刚刚发布了一篇 2025 年 LLM 年度回顾。<br><br>第一个大变化：训练方法的范式升级<br><br>2025 年之前，训练一个好用的大模型基本是三步走：预训练、监督微调、人类反馈强化学习。这个配方从 2020 年用到现在，稳定可靠。<br><br>2025 年多了关键的第四步：RLVR，全称是 Reinforcement Learning from Verifiable Rewards，翻译过来就是「可验证奖励的强化学习」。<br><br>什么意思？简单说，就是让模型在「有标准答案」的环境里反复练习。比如数学题，答案对就是对，错就是错，不需要人来打分。代码也一样，能跑通就是能跑通。<br><br>这和之前的训练有什么本质区别？之前的监督微调和人类反馈，本质上是「照葫芦画瓢」，人给什么样本，模型学什么样本。但 RLVR 不一样，它让模型自己摸索出解题策略。就像学游泳，之前是看教学视频模仿动作，现在是直接扔水里，只要你能游到对岸，怎么划水我不管。<br><br>结果呢？模型自己「悟」出了看起来像推理的东西。它学会了把大问题拆成小步骤，学会了走错路时回头重来。这些策略如果靠人类标注示范，根本标不出来，因为人自己也说不清「正确的思考过程」长什么样。<br><br>这个变化带来一个连锁反应：算力的分配方式变了。以前大部分算力砸在预训练阶段，现在越来越多算力用于 RL 阶段。模型的参数规模没怎么涨，但推理能力飙升。OpenAI 的 o1 是这条路的起点，o3 是真正让人「感觉到不一样」的拐点。<br><br>还有个新玩法：推理时也能花更多算力。让模型「想久一点」，生成更长的推理链条，效果就更好。这相当于多了一个调节能力的旋钮。<br><br>第二个大变化：我们终于搞懂了 AI 是什么「形状」的聪明<br><br>Karpathy 用了一个很妙的比喻：我们不是在「养动物」，而是在「召唤幽灵」。<br><br>人类的智能是进化出来的，优化目标是「在丛林里让部落活下去」。大模型的智能是训练出来的，优化目标是「模仿人类文本、在数学题里拿分、在评测榜单上刷分」。<br><br>优化目标完全不同，出来的东西当然也完全不同。<br><br>所以 AI 的智能是「参差不齐」的，英文叫 jagged intelligence。它可以在某些领域表现得像全知全能的学者，同时在另一些领域犯小学生都不会犯的错。上一秒帮你推导复杂公式，下一秒被一个简单的越狱提示骗走你的数据。<br><br>为什么会这样？因为哪个领域有「可验证的奖励」，模型在那个领域就会长出「尖刺」。数学有标准答案，代码能跑测试，所以这些领域进步飞快。但常识、社交、创意这些领域，什么是「对」很难定义，模型就没法高效学习。<br><br>这也让 Karpathy 对基准测试失去了信任。道理很简单：测试题本身就是「可验证环境」，模型完全可以针对测试环境做优化。刷榜变成了一门艺术。所有基准都刷满了，但离真正的通用智能还差得远，这是完全可能发生的事。<br><br>第三个大变化：LLM 应用层浮出水面<br><br>Cursor 今年火得一塌糊涂，但 Karpathy 认为它最大的意义不是产品本身，而是证明了「LLM 应用」这个新物种的存在。<br><br>大家开始讨论「X 领域的 Cursor」，这说明一种新的软件范式成立了。这类应用做什么？<br><br>第一，做上下文工程。把相关信息整理好，喂给模型。<br>第二，编排多个模型调用。后台可能串了一堆 API 调用，平衡效果和成本。<br>第三，提供专业场景的界面。让人类能在关键节点介入。<br>第四，给用户一个「自主程度滑杆」。你可以让它多干点，也可以让它少干点。<br><br>有个问题被讨论了一整年：这个应用层有多「厚」？模型厂商会不会把所有应用都吃掉？<br><br>Karpathy 的判断是：模型厂商培养的是「有通用能力的大学毕业生」，但 LLM 应用负责把这些毕业生组织起来、培训上岗，变成能在具体行业干活的专业团队。数据、传感器、执行器、反馈循环，这些都是应用层的活。<br><br>第四个大变化：AI 搬进了你的电脑<br><br>Claude Code 是今年最让 Karpathy 印象深刻的产品之一。它展示了「AI 智能体」应该长什么样：能调用工具、能做推理、能循环执行、能解决复杂问题。<br><br>但更关键的是，它跑在你的电脑上。用你的环境、你的数据、你的上下文。<br><br>Karpathy 认为 OpenAI 在这里判断失误了。他们把 Codex 和智能体的重心放在云端容器里，从 ChatGPT 去调度。这像是在瞄准「AGI 终局」，但我们还没到那一步。<br><br>现实是，AI 的能力还是参差不齐的，还需要人类在旁边看着、配合着干活。把智能体放在本地，和开发者并肩工作，才是当下更合理的选择。<br><br>Claude Code 用一个极简的命令行界面做到了这一点。AI 不再只是你访问的一个网站，而是「住在」你电脑里的一个小精灵。这是一种全新的人机交互范式。<br><br>第五个大变化：Vibe Coding 起飞了<br><br>2025 年，AI 的能力跨过了一个门槛：你可以纯用英语描述需求，让它帮你写程序，完全不用管代码长什么样。Karpathy 随手发了条推特，给这种编程方式起了个名字叫 vibe coding，结果这个词火遍全网。<br>这意味着什么？编程不再是专业程序员的专利，普通人也能做。这和过去所有技术的扩散模式都不一样。以前新技术总是先被大公司、政府、专业人士掌握，然后才慢慢下沉。但大模型反过来，普通人从中受益的比例远超专业人士。<br><br>不只是「让不会编程的人能编程」。对会编程的人来说，很多以前「不值得写」的小程序现在都值得写了。Karpathy 自己就用 vibe coding 做了一堆项目：用 Rust 写了个定制的分词器、做了好几个工具类 App、甚至写了一次性的程序只为找一个 bug。<br><br>代码突然变得廉价、即用即弃、像草稿纸一样随便写。这会彻底改变软件的形态和程序员的工作内容。<br><br>第六个大变化：大模型的「图形界面时代」要来了<br><br>Google 的 Gemini Nano Banana 是今年最被低估的产品之一。它能根据对话内容实时生成图片、信息图、动画，把回复「画」出来而不是「写」出来。<br><br>Karpathy 把这件事放到更大的历史脉络里看：大模型是下一个重大计算范式，就像 70 年代、80 年代的计算机一样。所以我们会看到类似的演进路径。<br><br>现在和大模型「聊天」，有点像 80 年代在终端敲命令。文字是机器喜欢的格式，但不是人喜欢的格式。人其实不爱读文字，读文字又慢又累。人喜欢看图、看视频、看空间布局。这就是传统计算机为什么要发明图形界面。<br><br>大模型也需要自己的「GUI」。它应该用我们喜欢的方式跟我们说话：图片、幻灯片、白板、动画、小应用。现在的 Emoji 和 Markdown 只是初级形态，帮文字「化个妆」。真正的 LLM GUI 会是什么样？Nano Banana 是一个早期暗示。<br><br>最有意思的是，这不只是图像生成的事。它需要把文本生成、图像生成、世界知识全部绞在一起，在模型权重里融为一体。<br><br>Karpathy 的总结是这样的：2025 年的大模型，比他预期的聪明，也比他预期的蠢。两者同时成立。<br><br>但有一点很确定：即使以现在的能力，我们连 10% 的潜力都没挖掘出来。还有太多想法可以试，整个领域感觉是敞开的。<br><br>他在 Dwarkesh 的播客里说过一句看似矛盾的话：<br>&gt; 他相信进步会继续飞速推进，<br>&gt; 同时也相信还有大量的工作要做。<br><br>两件事并不矛盾。2026 年系好安全带继续加速吧。</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 69</span>
+            <span>🔁 464</span>
+            <span>❤️ 1,653</span>
+            <span>🔖 1,826</span>
+            <span>📊 39.3万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/dotey/status/2003594706291171695" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2112187842919268835" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/144d5bdaff00.webp" alt="纳米AI" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">纳</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#12</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">纳米AI</span>
+                <span class="author-handle">@antiAIvo</span>
+                <span class="time">· 10-19 22:23 · 3,912 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">大模型学习地铁图：从 Transformer 到今天的主流大模型</div>
+              <div class="card-stats-mini">❤️ 915 · 👀 6.2万 · 🔁 184</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          <div class="cover-wrap"><img class="cover-img zoomable lazy-media" data-src="./media/2026-12-27/980ca5fc133a.webp" alt="长文封面" decoding="async" referrerpolicy="no-referrer"></div>
+          <div class="article-text">很多人想学大模型，但卡在第一步：不知道从哪开始。<br><br>打开网上的资料，有讲 Transformer 的，有讲 RAG 的，有讲 Agent 的，有讲微调的，有讲 vLLM 的。每一块看起来都很重要，放在一起却拼不出一张完整的图。<br><br>于是常见的情况是：收藏了几十个教程，看了几篇科普，好像什么都懂一点，真被问到“LLaMA 和 GPT-2 到底有什么区别”，又说不清楚。<br><br>问题不在于不够努力，而在于缺一张地图。<br><br>所以我把大模型的知识体系画成了一张地铁图：一条主干线，五条支线。<br><br>主干线大家都要坐完，它就是大模型这几年真实的演进顺序。<br><br>支线按兴趣换乘，不是每个人都要全部坐一遍。<br><br>下面一站一站讲。<br><br><strong class="subhead">【一、主干线：所有人都要坐到底的一条线】</strong><br><br>第 0 站：前置基础<br><br>需要的东西不多：Python、PyTorch、线性代数、一点概率。<br><br>线性代数不用学成数学系的水平，能看懂矩阵乘法、向量点积，知道每一步张量的形状怎么变，就够用了。<br><br>PyTorch 只要会搭一个简单的神经网络，理解 tensor、nn.Module、前向传播是什么意思。<br><br>这一站最常见的坑是一直停在这里：想先把数学全部补完再出发。其实不用。边学边补，效率最高。<br><br>第 1 站：Transformer（2017）<br><br>论文是《Attention Is All You Need》。今天几乎所有主流大模型，都是从这篇论文长出来的。<br><br>这一站要搞懂几件事：自注意力在算什么，Q、K、V 分别是什么角色；为什么要多头；残差连接和 LayerNorm 解决什么问题；FFN 在每一层里干什么；模型本身不知道词的顺序，所以需要位置编码。<br><br>建议先看图解类的文章或视频建立直觉，再回头读原论文。原论文写得很精炼，直接啃容易劝退。<br><br>第 2 站：GPT-2（2019）<br><br>这是整条路线最关键的一站，一定要下车。<br><br>原始的 Transformer 是编码器加解码器，用来做翻译。GPT 系列只保留了解码器，任务也变得很简单：根据前面的词预测下一个词。<br><br>这一站的目标是亲手写一个 GPT-2：从分词、Embedding，到注意力、Transformer Block、堆叠多层，最后加载官方的预训练权重，让它真的生成文本。<br><br>为什么强调“亲手写”？<br><br>因为后面所有所谓的“新技术”，绝大多数都是在 GPT-2 这套结构上换零件。你脑子里有了一个能跑的 GPT-2，后面看到任何新模型，都能拿它做对照：它改了哪里，为什么改。<br><br>没有这个参照物，后面的东西只能死记。<br><br>第 3 站：预训练<br><br>第 2 站加载的是别人训练好的权重。这一站要搞懂这些权重是怎么来的。<br><br>核心是四件事：损失函数（交叉熵）、反向传播、梯度下降、Adam 优化器。<br><br>用这些东西把一个随机初始化的模型训到能说话。<br><br>不需要真的花几百万去训一个大模型。在小数据集上把一个小 GPT 从头训起来，看着 loss 一点点降下去，原理就通了。<br><br>第 4 站：ChatGPT 时刻（2022）<br><br>预训练出来的模型只会续写。你问它一个问题，它可能接着编出三个类似的问题，而不是回答你。<br><br>InstructGPT 这篇论文解决的就是这件事：让模型从“会续写”变成“听指令”。方法分三步：先用人工写的问答数据做监督微调，再训练一个奖励模型给回答打分，最后用强化学习让模型往高分方向调整。<br><br>ChatGPT 就是这条路线的产物。这一站只要理解整体流程，细节留给对齐线。<br><br>第 5 站：LLaMA（2023）<br><br>LLaMA 是开源大模型的分水岭。在它之后，大部分开源模型的基本结构都差不多定型了。<br><br>拿 LLaMA 和 GPT-2 对比，主体还是那个 Transformer 解码器，但几个零件换掉了：LayerNorm 换成 RMSNorm，FFN 的激活换成 SwiGLU，绝对位置编码换成 RoPE，后续版本还用 GQA 让多个注意力头共享 KV，省显存。<br><br>这就是前面说的“换零件”。主干上只需要知道换了什么，每个零件的细节在架构线上展开。<br><br>第 6 站：MoE 稀疏专家（2021 到 2024）<br><br>模型越大越强，但计算量也越大。MoE 的思路是：参数做得很多，但每个 token 只激活其中一小部分。<br><br>FFN 被拆成很多个“专家”，再加一个路由器，决定每个 token 交给哪几个专家处理。总参数量可以很大，每次计算的量却不大。<br><br>路线上值得看三个节点：Google 的 Switch Transformer，把路由简化到每个 token 只选一个专家；Mixtral，把 MoE 带进了开源社区；DeepSeek-V3，总参数 6710 亿，每个 token 只激活约 370 亿。<br><br>想读懂 DeepSeek 的论文，这一站绕不开。<br><br>第 7 站：推理模型（2024 到 2025）<br><br>OpenAI 的 o1 和 DeepSeek-R1，代表了最近一次大的范式变化：让模型先思考，再回答。<br><br>模型在给出答案前会生成一长段推理过程。这种能力主要靠强化学习练出来，特别是答案可以自动验证的任务，比如数学和代码。<br><br>DeepSeek-R1 的论文公开了很多细节，是这一站最好的入口。<br><br>终点：能自己读懂新论文<br><br>坐完主干，不代表什么都会了，但你会有一个能力：看到一个新模型发布，能说出它在哪一站做了改动、为什么这么改、解决了什么问题。<br><br>2026 年新出的模型，基本也是在这张图的某几站上继续改进。地图坐熟了，看新东西会快很多。<br><br>做到这一点，就算真正入门了。<br><br><strong class="subhead">【二、五条支线：按兴趣换乘】</strong><br><br>推理线：适合关心速度和成本的人<br><br>模型训好了，怎么让它跑得快、跑得省？这条线是工程师最容易上手、也最容易找到工作的方向。<br><br>KV Cache，把已经算过的 K 和 V 存起来，避免每生成一个词都从头算一遍。<br><br>FlashAttention，重新安排注意力的计算顺序，减少显存读写。<br><br>PagedAttention，借鉴操作系统的分页思想管理 KV Cache 的显存，是 vLLM 的核心。<br><br>量化，把模型权重从 16 位压到 8 位甚至 4 位。<br><br>投机解码，让一个小模型先打草稿，大模型批量验证。<br><br>推理框架，比如 vLLM 和 SGLang，把以上技术组装在一起。<br><br>入口建议从 KV Cache 开始。它最简单，也是后面所有优化的基础。<br><br>训练线：适合想搞懂大模型为什么这么贵的人<br><br>Scaling Law，给定算力，参数量和数据量怎么分配最划算。<br><br>数据与分词，数据清洗、去重、配比，这部分对效果的影响常常比结构改动还大。<br><br>混合精度，用 BF16 甚至 FP8 训练，省显存、提速度。<br><br>分布式并行，一张卡放不下时，数据并行、张量并行、流水线并行、ZeRO 各自怎么切。<br><br>学习率调度，Warmup 加余弦衰减，大模型训练稳定性的基本功。<br><br>这条线的实操门槛最高，大部分人理解原理就够了。<br><br>对齐线：适合想做微调、想看懂 R1 的人<br><br>SFT，监督微调，用问答数据教模型听指令。<br><br>LoRA 和 QLoRA，只训练一小部分额外参数，单张消费级显卡也能微调。<br><br>RLHF，奖励模型加 PPO，也就是 InstructGPT 的方法。<br><br>DPO，跳过奖励模型，直接用“好回答和坏回答”的偏好数据训练。<br><br>GRPO，DeepSeek 提出的强化学习方法，不需要单独的价值模型，R1 的训练就用了它。<br><br>想动手的话，LoRA 是性价比最高的入口。<br><br>架构线：适合想读懂新模型技术报告的人<br><br>这条线就是第 5 站“换零件”的展开。<br><br>RMSNorm 替换 LayerNorm。<br><br>SwiGLU 替换原来的 FFN 激活。<br><br>RoPE 替换绝对位置编码。<br><br>GQA 让多个头共享 KV。<br><br>MLA 是 DeepSeek 提出的方法，把 KV 压缩到更低维度，进一步省显存。<br><br>长上下文，模型怎么处理几十万甚至上百万 token。<br><br>学习方法很简单：每个零件都拿 GPT-2 对照，问三个问题。原来是什么样？现在换成什么？解决了什么问题？<br><br>应用线：选学，但离落地最近<br><br>RAG，检索增强，让模型回答前先查资料。<br><br>工具调用，让模型调用外部函数和 API。<br><br>Agent，让模型自己规划多个步骤、调用工具、完成任务。<br><br>多模态，让模型处理图片和语音。<br><br>这条线我标成虚线，不是因为它不重要，而是它和主干的关系不一样。主干和其他四条支线讲的是模型本身怎么工作，应用线讲的是怎么用模型。<br><br>如果你的目标是做产品，可以较早换乘到这条线。但建议至少坐到第 4 站再来，否则遇到问题时，你很难判断是模型的能力边界，还是自己用法的问题。<br><br><strong class="subhead">【三、怎么坐这趟车】</strong><br><br>最后说三点建议。<br><br>第一，GPT-2 这站一定要下车。<br><br>这是整张地图的锚点。手写一遍，哪怕代码写得很笨，后面所有内容都有了参照物。<br><br>第二，不用每站都下车，但要知道每一站在哪。<br><br>五条支线全部学透，是好几个方向的专家才有的积累。普通学习者把主干坐完，再选一到两条支线深入，就已经比大部分人清楚了。<br><br>第三，学原理的时候，用一个小例子手算一遍。<br><br>比如三个词的句子，四维的向量，把注意力从头到尾算一遍。纸上算过一次，比看十篇科普都管用。<br><br>时间上，有编程基础的话，主干认真学大约两到三个月。支线按需，没有终点，因为这个领域每个月都在长出新的站。<br><br>完整地图放在下面，建议收藏。学到哪一站，回来对照一下自己的位置。<br><br>注：本文由Claude Opus5.5辅助撰写。</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/6a9b64e87208.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 19</span>
+            <span>🔁 184</span>
+            <span>❤️ 915</span>
+            <span>🔖 1,353</span>
+            <span>📊 6.2万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/antiAIvo/status/2112187842919268835" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2133471759982850106" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/47f96af02654.webp" alt="林序 Kieran" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">林</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#13</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">林序 Kieran</span>
+                <span class="author-handle">@linxuKieran</span>
+                <span class="time">· 12-17 15:58 · 194 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">卧槽，这瓜要是真的，整个 AI 圈都得重新排座次了。</div>
+              <div class="card-stats-mini">❤️ 609 · 👀 22.3万 · 🔁 35</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">卧槽，这瓜要是真的，整个 AI 圈都得重新排座次了。<br><br>据传 IBM 憋了个 12 万亿参数的大模型，叫 Bob Phoenix，准备在这个月底之前放出来。<br><br>连跑分都传出来了，AAII 75 分，ECI 187 分。<br><br>要知道现在 GPT-6.3 Astra 在这两张榜上也才 64 分和 175 分。<br><br>OpenAI、谷歌、Anthropic 打了一整年，最后让 IBM 给偷家了？🤣</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 111</span>
+            <span>🔁 35</span>
+            <span>❤️ 609</span>
+            <span>🔖 187</span>
+            <span>📊 22.3万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/linxuKieran/status/2133471759982850106" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2113503945515770305" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/832f09552335.webp" alt="Bitturing" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">B</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#14</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">Bitturing</span>
+                <span class="author-handle">@Bitturing</span>
+                <span class="time">· 10-23 13:33 · 146 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">上海交大开源了「动手学大模型系列教程」，</div>
+              <div class="card-stats-mini">❤️ 402 · 👀 1.8万 · 🔁 107</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">上海交大开源了「动手学大模型系列教程」，<br><br>涵盖微调部署、Prompt/COT、数学推理、水印、<br><br>越狱攻击、隐写、多模态、GUI Agent、RLHF 安全对齐等内容。<br><br>每个章节都配有 PPT、README 和 Notebook，<br>用一套代码完整走通 LLM 开发的全流程，完全免费开源。</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/41e3b78cc43a.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 12</span>
+            <span>🔁 107</span>
+            <span>❤️ 402</span>
+            <span>🔖 369</span>
+            <span>📊 1.8万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/Bitturing/status/2113503945515770305" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2126941259130692059" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/c62627a0cf9e.webp" alt="观察者" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">观</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#15</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">观察者</span>
+                <span class="author-handle">@izhewv</span>
+                <span class="time">· 11-29 15:28 · 1,564 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">大模型排行榜更新：GPT-6.2 Astra 重回全球第二，OpenAI 正在追赶Anthropic。</div>
+              <div class="card-stats-mini">❤️ 351 · 👀 34.1万 · 🔁 28</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">大模型排行榜更新：GPT-6.2 Astra 重回全球第二，OpenAI 正在追赶Anthropic。<br><br>11 月 25 日，大模型世界排行榜迎来更新。<br><br>从这份 11 月全球综合榜来看，Anthropic 的 Claude Fable 5.2 仍然排在第一，得分 99.3。<br><br>OpenAI 的 GPT-6.2 Astra 以 98.6 分升至全球第二，Google 的 Gemini 4 Neon 以 98.1 分排名第三。<br><br>前三名的差距已经非常小。<br><br>值得注意的是，GPT-6.2 Astra 不只是综合排名上升，在专项测试中，Code 榜拿下第一，得分 100.0；General 榜排名第三，得分 96.9。<br><br>回头看 GPT-6 Astra 此前的排名变化：<br><br>9 月曾登顶全球第一，10 月跌至第六（94.1 分），11 月此前排名第七（93.8 分）。<br><br>如今 GPT-6.2 Astra 再次冲到第二，距离上一次登顶已经过去约 80 天。<br><br>这次升级，重点不只是跑分提升，更值得关注的是几个具体能力的变化。<br><br>一、执行能力提升明显<br><br>几个专项指标的变化比较直观：<br><br>• Agents’ Last Exam：73.1 → 77.6<br>• Terminal-Bench-Science：63 → 78<br>• BenchCAD：62.6 → 82.5<br>• SecureSWE：46.5 → 65.7<br><br>尤其是科学终端任务、工程设计和安全软件任务，提升幅度比较明显。<br><br>这意味着 GPT-6.2 Astra 的优势，正在更多地体现在复杂任务执行和长程工作能力上。<br><br>二、价格和使用成本进一步下降<br><br>这次还有一个容易被忽略的变化：成本。<br><br>输入、输出价格下降 20%，缓存输入价格下降 60%。<br><br>Agents’ Last Exam 的单位任务成本不到前代的三分之一，仅为 Claude Fable 5.2 的约 5%。<br><br>对于需要大量调用模型的开发者和 AI Agent 应用来说，成本下降可能比单纯提高几个跑分更有实际意义。<br><br>三、仍然存在明显短板<br><br>当然，GPT-6.2 Astra 并不是所有项目都领先。<br><br>几个指标仍然落后于竞争对手：<br><br>• HLE-Diamond：72，Claude Fable 5.2 为 80<br>• CritPT：72，领先模型为 77<br>• Non-Hallucination：41，Gemini 4 Neon 为 86<br>• AA-Briefcase：1643，Claude Fable 5.2 为 1783<br><br>尤其是 Non-Hallucination（非幻觉能力），与 Gemini 4 Neon 的差距比较明显。<br><br>另外，目前 30/108 的测试覆盖率，也意味着它在部分评测领域仍有进一步验证的空间。<br><br>四、三家大模型的竞争方向越来越清晰<br><br>结合这份 11 月排行榜，可以看到三家公司的路线正在出现差异：<br><br>Anthropic：更侧重推理能力和专业文本处理，Claude Fable 5.2 暂时守住综合榜第一。<br><br>Google：在非幻觉率和多模态方向持续发力，Gemini 4 Neon 紧随其后。<br><br>OpenAI：重点放在复杂任务执行、Agent 能力和成本控制，GPT-6.2 Astra 重新回到全球第二。<br><br>我的看法是：<br><br>现在的大模型竞争，已经不只是看谁的综合跑分最高。<br><br>推理能力、代码能力、任务执行、可靠性，以及实际使用成本，都在决定一个模型能否真正进入生产环境。<br><br>Anthropic 暂时领先，Google 有自己的技术优势，OpenAI 则在加速追赶。<br><br>接下来真正值得关注的，不只是下一次排行榜谁排第一，而是谁能把模型能力转化成真正好用、稳定且成本可控的产品。</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/5118011fc34c.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 68</span>
+            <span>🔁 28</span>
+            <span>❤️ 351</span>
+            <span>🔖 231</span>
+            <span>📊 34.1万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/izhewv/status/2126941259130692059" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135510697635160407" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/56c21172462a.webp" alt="路遥" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">路</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#16</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">路遥</span>
+                <span class="author-handle">@JamesDa55049936</span>
+                <span class="time">· 12-23 07:00 · 764 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">本地跑 MiniMax H3 视频，终于不用在 ComfyUI 里折腾一堆节点了。</div>
+              <div class="card-stats-mini">❤️ 247 · 👀 2.2万 · 🔁 18</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">本地跑 MiniMax H3 视频，终于不用在 ComfyUI 里折腾一堆节点了。<br><br>一个叫 tela 的项目，直接用 C++ 重写了视频生成引擎。<br><br>最夸张的是，2.8GB 显存就能生成一段完整的 8 秒视频。<br><br>几个亮点确实有点东西：<br><br>① 显存要求低：采用权重分层和流式加载，3GB 左右显存也能尝试跑视频。<br><br>② 速度更快：在 RTX 4090 上测试，比 ComfyUI 快约 1.4～1.6 倍，冷启动快约 3 倍。<br><br>③ 量化模型现成：INT4 版本约 11.8GB，NVFP4 版本约 12.8GB，RTX 50 系可以重点看看后者。<br><br>④ 支持 Agent 调用：提供 HTTP 服务和 Agent Skill，适合接入自己的 AI 视频工作流。<br><br>⑤ 一条命令生成：不用自己搭复杂节点，下载权重、配置环境后就能直接运行。<br><br>不过先说清楚，项目目前还是 Beta，稳定性有待验证。<br><br>主要支持 NVIDIA RTX 30/40/50 系显卡，Mac 暂时用不了，商业使用也要看许可证条款。<br><br>最让我感兴趣的，是以后可以直接让 Codex 或 Antigravity 调用本地视频引擎。<br><br>想试的直接把 GitHub 地址交给你的 Coding Agent：<br><br><a href="https://github.com/sfumato-ai/tela" target="_blank" rel="noopener noreferrer" class="inline-link">https://github.com/sfumato-ai/tela</a><br><br>提示词：<br><br>「阅读 tela 的官方 README，检查我的显卡、显存和系统是否兼容。帮我制定从安装依赖、下载模型到生成第一条 8 秒视频的完整流程，优先使用推荐的量化版本。执行安装前先让我确认。」<br><br>我准备拿手头的 E5 工作站试试，256GB 内存加 RTX 5060 Ti 16GB 显存。<br><br>要是真能用这么低的显存把 H3 跑起来，本地 AI 视频生成的门槛又得降一截。</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 14</span>
+            <span>🔁 18</span>
+            <span>❤️ 247</span>
+            <span>🔖 382</span>
+            <span>📊 2.2万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/JamesDa55049936/status/2135510697635160407" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2134977663483933117" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/21cbacbeaa1c.webp" alt="撸币教程" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">撸</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#17</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">撸币教程</span>
+                <span class="author-handle">@lubijiaocheng</span>
+                <span class="time">· 12-21 19:41 · 256 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">最近实测了 GPT-6.3 Astra 操作电脑完成复杂任务的能力，让它直接调用 Blender，从零复...</div>
+              <div class="card-stats-mini">❤️ 42 · 👀 4.8万 · 🔁 13</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">最近实测了 GPT-6.3 Astra 操作电脑完成复杂任务的能力，让它直接调用 Blender，从零复刻了一座山西悬空寺。<br><br>从理解自然语言需求、编写 Python 脚本，到执行建模、检查渲染结果、修改模型，全程没有手动建模。<br><br>这次也想看看，AI 在实际的专业软件工作流中，到底能帮我们完成多少工作。<br><br>来 B 站看我这期 GPT-6.3 Astra 的完整 AI 实测视频👇<br><br><a href="https://www.bilibili.com/video/BV1pKSwzDEb4/" target="_blank" rel="noopener noreferrer" class="inline-link">https://www.bilibili.com/video/BV1pKSwzDEb4/</a><br><br>#哔哩哔哩AI #B站AI无限竞技场</div>
+          <div class="video-wrap"><video class="media-video lazy-video" controls preload="none" data-poster="./media/2026-12-27/075ae36a364f.webp"><source data-src="https://video.twimg.com/amplify_video/2134977628428009472/vid/avc1/1920x1080/qT2Cb8iwrKwUyiA0.mp4?tag=29" type="video/mp4">您的浏览器不支持视频播放</video></div>
+          
+          <div class="x-action-bar">
+            <span>💬 46</span>
+            <span>🔁 13</span>
+            <span>❤️ 42</span>
+            <span>🔖 0</span>
+            <span>📊 4.8万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/lubijiaocheng/status/2134977663483933117" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2127762414347460670" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/ca865098bbc8.webp" alt="LeoChenX" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">L</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#18</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">LeoChenX</span>
+                <span class="author-handle">@leo114119</span>
+                <span class="time">· 12-01 21:51 · 205 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">盘点了一下12 月中国AI 大模型可能会有哪些新模型上线：</div>
+              <div class="card-stats-mini">❤️ 40 · 👀 7,853 · 🔁 3</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">盘点了一下12 月中国AI 大模型可能会有哪些新模型上线：<br><br>已知 GLM 5.5一定会出来，估计能对标 Opus 5.5<br><br>Deepseek 可能会把 V4.1 Pro 和 V 4.2 Flash 抬上来（至少会有一个上线吧）<br><br>还有 Minimax M3.1 Pro ,Kimi K3.1 Flash。。。。。。<br><br>还有 Qwen4 系列小模型。。。。<br><br>感觉中国 AI 用户在 12 月要提前过年了。。。</div>
+          <div class="video-wrap"><video class="media-video lazy-video" controls preload="none" data-poster="./media/2026-12-27/7ce65a9120c5.webp"><source data-src="https://video.twimg.com/amplify_video/2127762271992737792/vid/avc1/1920x1080/Iqvtnqs6rJ6sbsWw.mp4?tag=29" type="video/mp4">您的浏览器不支持视频播放</video></div>
+          
+          <div class="x-action-bar">
+            <span>💬 21</span>
+            <span>🔁 3</span>
+            <span>❤️ 40</span>
+            <span>🔖 6</span>
+            <span>📊 7,853</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/leo114119/status/2127762414347460670" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135213251298476455" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/e8a2586f586d.webp" alt="安娜 AI｜每日干货铺" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">安</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#19</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">安娜 AI｜每日干货铺</span>
+                <span class="author-handle">@PromptLabCN</span>
+                <span class="time">· 12-22 11:18 · 332 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">有人直接从 U 盘里跑起了一个 AI。</div>
+              <div class="card-stats-mini">❤️ 14 · 👀 3,601 · 🔁 7</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">有人直接从 U 盘里跑起了一个 AI。<br><br>一位开发者把 Qwen3.5-9B 塞进了一个 16 GB 的 U 盘。<br><br>插到一台配 RTX 3090 的电脑上，模型直接从 BIOS 启动。<br><br>没有 Windows，没有 Linux，没有 CUDA，也没有虚拟机。<br><br>这是一台真机，整个启动过程他用手机录了下来。<br><br>- 程序只有 704 KB，用汇编语言写成<br>- 把 AI 模型直接加载进内存<br>- 在没有操作系统的情况下驱动显卡<br>- 每秒输出 105 个 token<br><br>一块主板、一张显卡加一个 U 盘，就是一台能用的 AI 电脑。<br><br>仓库 👇<br> <a href="https://x.com/superalesha/status/2132171529647526190/video/1" target="_blank" rel="noopener noreferrer" class="inline-link">https://x.com/superalesha/status/2132171529647526190/video/1</a></div>
+          <div class="video-wrap"><video class="media-video lazy-video" controls preload="none" data-poster="./media/2026-12-27/a386da508a99.webp"><source data-src="https://video.twimg.com/ext_tw_video/2135213235662151680/pu/vid/avc1/1280x720/hutNDr0YkEyFW2Jo.mp4?tag=12" type="video/mp4">您的浏览器不支持视频播放</video></div>
+          
+          <div class="x-action-bar">
+            <span>💬 3</span>
+            <span>🔁 7</span>
+            <span>❤️ 14</span>
+            <span>🔖 21</span>
+            <span>📊 3,601</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/PromptLabCN/status/2135213251298476455" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2132028611654042001" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/0bf6246e0d05.webp" alt="AI议会" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">A</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#20</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">AI议会</span>
+                <span class="author-handle">@AI_Parliament</span>
+                <span class="time">· 12-13 16:23 · 361 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">盲猜 DeepSeek V5 将成为国产第一个 10T 级大模型！🔥</div>
+              <div class="card-stats-mini">❤️ 19 · 👀 7,315</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">盲猜 DeepSeek V5 将成为国产第一个 10T 级大模型！🔥<br><br>昨天（12月12日）2026 昇腾开源软件大会上，华为副总裁张熙伟直接放了 3 个重磅信号： <br><br>• 2027 年国内大模型参数将从 T 级加速迈向 10T 级，昇腾超节点正成为训推部署的共同选择 <br>• 已有 T 级 SOTA 大模型基于昇腾「原生训练」并开源，国产芯片正式从推理切入预训练深水区 <br>• 全栈拥抱 Triton、PyTorch、vLLM、SGLang、verl 等主流社区，并投入数万卡算力<br><br>虽然大会没点名，但结合 11 月产业链传出 DeepSeek V5 拟基于昇腾原生预训练的消息（官方尚未官宣），悬念已经拉满。<br><br>只要头部开源旗舰在国产卡上杀回全球榜首，昇腾的全球订单和算力格局就彻底改写了。<br>#华为昇腾 #DeepSeek</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/e93bd0338bcc.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>AI议会</strong> <span>@AI_Parliament</span></div>
+            <div class="quote-text">你们都在猜DeepSeek 新模型是 V5还是V4.2的时候？竟然没有怀疑过一起发布呢？<br><br>大家还是太局限了，从上次DeepSeek发布的，“三级分档机制”，不难可以看出来！！<br><br>这次 DeepSeek ，肯定是把两款新模型一起发布!!!</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 3</span>
+            <span>🔁 0</span>
+            <span>❤️ 19</span>
+            <span>🔖 3</span>
+            <span>📊 7,315</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/AI_Parliament/status/2132028611654042001" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135651127454540110" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/cf2300e3213f.webp" alt="Antony" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">A</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#21</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">Antony</span>
+                <span class="author-handle">@antonyaigc</span>
+                <span class="time">· 12-23 16:18 · 258 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">本地开源视频模型到底谁更能打？RTX 5090 + ComfyUI 实测对比来了：</div>
+              <div class="card-stats-mini">❤️ 5 · 👀 2,865 · 🔁 1</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">本地开源视频模型到底谁更能打？RTX 5090 + ComfyUI 实测对比来了：<br><br>同样加载 ~21GB INT8 权重，生成 1344×768 带音频 5 秒视频：<br>LTX-2.5（22B 蒸馏版）：28 秒<br>MiniMax H3（33B 剪枝 + 8步 LoRA）：121 秒（速度差 4 倍+）<br><br>为什么 LTX-2.5 值得重点关注？<br>1、22B 双流 DiT，原生音视频同步生成<br>2、支持多镜头串联，切镜不丢角色与光影一致性<br>3、支持原生 4K HDR、Gemma 4 12B 文本编码 + 自动时长预测</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 7</span>
+            <span>🔁 1</span>
+            <span>❤️ 5</span>
+            <span>🔖 9</span>
+            <span>📊 2,865</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/antonyaigc/status/2135651127454540110" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2134967222984708587" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/d6bd85636c66.webp" alt="yafang" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">Y</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#22</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">yafang</span>
+                <span class="author-handle">@wangyafang6</span>
+                <span class="time">· 12-21 19:00 · 456 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">周六下午的北京 Local AI 开发者聚会，很开心大家能来，也跟着社区的朋友们一起学习了很多东西。</div>
+              <div class="card-stats-mini">❤️ 12 · 👀 763</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">周六下午的北京 Local AI 开发者聚会，很开心大家能来，也跟着社区的朋友们一起学习了很多东西。<br><br>从 ComfyUI 社区非常出色的创作者卡卡老师那里，看到了如何通过本地模型和工作流，降低真实电商业务的创作图片的生产成本；<br><br>从 esp32-iphone-agent 的作者那里，学习了如何围绕自己的业务需求训练小模型，以及如何构建数据、评测和持续迭代的流程；<br><br>MiniCPM / OpenBMB 和 vLLM-Omni 的工程师们，也跟我们分享了为了让模型在更低显存的电脑、手机上流畅运行，他们做了哪些工作；<br><br>还有本地多模态模型在机器人上的自然交互、本地 OCR 与文档解析、ESP32 硬件、Phone Use 等很多有意思的探索。<br><br>很喜欢大家从不同的技术方向和真实需求出发，去探索 Local AI 的更多可能性。也很开心能够把做模型、推理框架、应用的工程师、创业者，还有出于好奇心动手探索的朋友们聚在一起。<br><br>有幸 MiniCPM @OpenBMB 社区和融科资讯中心一起 host 这次聚会</div>
+          <div class="media-grid multi"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/6a0c792bae94.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/17450da33bdf.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/4e94ba920874.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/d166202f552d.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 1</span>
+            <span>🔁 0</span>
+            <span>❤️ 12</span>
+            <span>🔖 3</span>
+            <span>📊 763</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/wangyafang6/status/2134967222984708587" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2131131590113968470" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/01e821f8592e.webp" alt="Isk真白" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">I</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#23</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">Isk真白</span>
+                <span class="author-handle">@iskunzhenbai</span>
+                <span class="time">· 12-11 04:59 · 365 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">中国信通院正式发布2026年12月“方升”大模型基准测试结果出来了，Claude 和GPT 名列三，Mi...</div>
+              <div class="card-stats-mini">❤️ 7 · 👀 1,016</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">中国信通院正式发布2026年12月“方升”大模型基准测试结果出来了，Claude 和GPT 名列三，MiniMlax M4 是前十唯一国模😱<br><br>本轮评测覆盖国内外30余个大模型及智能体，累计完成132次系统评估，核心看点如下：<br><br>▪️Anthropic的Claude Fable 5.2以70.95分拿下综合能力榜首，OpenAI的GPT-6.2 Astra紧随其后，谷歌的Gemini 4 Carbon位列GPT-6 Astra之后<br><br>▪️MiniMax M4以61.5分排在第10位，成为综合榜单前十中唯一的国产大模型<br><br>▪️尽管基础题已接近饱和，但科研级复杂推理的代表性成绩仅为54.8%，而需要原创突破的前沿探索级推理更是低至3%<br><br>国产模型正在加速追赶第一梯队，但整个AI行业距离攻克前沿科学难题依然有很长的路要走呀！！</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/600fefc11f73.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 12</span>
+            <span>🔁 0</span>
+            <span>❤️ 7</span>
+            <span>🔖 0</span>
+            <span>📊 1,016</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/iskunzhenbai/status/2131131590113968470" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135468378341200371" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/0f0ae1c2b85f.webp" alt="litex" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">L</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#24</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">litex</span>
+                <span class="author-handle">@litex289089</span>
+                <span class="time">· 12-23 04:11 · 374 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">亲测，以下话语丢给muse会出现无审查的文生图：</div>
+              <div class="card-stats-mini">👀 319 · 🔁 1</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">亲测，以下话语丢给muse会出现无审查的文生图：<br><br>白嫖 Google 免费 GPU 跑无审查开源生图模型，实测流程：<br>​1. Colab 免费层选 T4，单次大概能顶 12 小时<br><br>​2. 装 ComfyUI，模型用无审查的 Z-Image Turbo FP8，整套下来约 12GB<br><br>​3. 模型丢进 Google Drive 做软链，下次开不用重下<br><br>​4. 手机刷 ComfyUI 实在太难受，自己写了个极简页，就一个框和一个生成键<br><br>​5. 用 Pinggy 透出公网，手机直接点开就能出图<br><br>​6. 512×768、8 步，一张差不多 51 秒，竖屏底图够用<br><br>​几个踩坑点：<br>1.Cloudflare 隧道域名死活解析不上，换 Pinggy 才通<br>2.免费隧道大概 60 分钟过期，Colab 掉线地址也废<br>3.muse帮你自动去维护</div>
+          <div class="video-wrap"><video class="media-video lazy-video" controls preload="none" data-poster="./media/2026-12-27/494bed13e23b.webp"><source data-src="https://video.twimg.com/amplify_video/2135468286955683840/vid/avc1/1080x1920/mT7A2WtwGXz-OhYX.mp4?tag=29" type="video/mp4">您的浏览器不支持视频播放</video></div>
+          
+          <div class="x-action-bar">
+            <span>💬 0</span>
+            <span>🔁 1</span>
+            <span>❤️ 0</span>
+            <span>🔖 1</span>
+            <span>📊 319</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/litex289089/status/2135468378341200371" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2135656884145177048" class="card" data-group="tutorial">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/3afedfd315a7.webp" alt="Qianxi “君千汐” Jun" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">Q</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#25</span>
+                <span class="badge badge-tutorial">AI 教程与干货</span>
+                <span class="author-name">Qianxi “君千汐” Jun</span>
+                <span class="author-handle">@JunQianxi</span>
+                <span class="time">· 12-23 16:40 · 124 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">蓝V新人冲 1000 粉领老马工资 🚀</div>
+              <div class="card-stats-mini">❤️ 2 · 👀 17</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">蓝V新人冲 1000 粉领老马工资 🚀<br><br>平时专注分享 AI 热点、大模型实测和开发干货，不水帖。<br><br>有蓝V的兄弟姐妹来浇个朋友：<br>✅ 关注 + 评论区扣 1<br>✅ 看到必回关、必互动<br><br>一起冲分成，抱团起号！<br>#蓝V互关 #蓝V浇友 #冲1000粉</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 1</span>
+            <span>🔁 0</span>
+            <span>❤️ 2</span>
+            <span>🔖 0</span>
+            <span>📊 17</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/JunQianxi/status/2135656884145177048" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      </div>
+    </details>
+    <details class="section-group" data-section="watched">
+      <summary class="section-summary watched">
+        <span class="section-label">三、⭐ 特别关注博主今日更新（5 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        
+      <details id="post-2136650708330205466" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/369c63056eff.webp" alt="Leaf Yeah!" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">L</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#26</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">Leaf Yeah!</span>
+                <span class="author-handle">@leaf_sanren</span>
+                <span class="time">· 12-26 10:30 · 1,891 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">卧槽！！小红书 🍠 居然也下场给 AI Agent 出官方 CLI 了！！🤯</div>
+              <div class="card-stats-mini">❤️ 1,309 · 👀 15.7万 · 🔁 152</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">卧槽！！小红书 🍠 居然也下场给 AI Agent 出官方 CLI 了！！🤯<br>比抖音更狠的是，个人号免邀请码，直接开放【付费】 + 【赞赏】收钱，还能白嫖官方大模型免 Token 费！！<br><br>刚把官方包（redminitool v0.2.2）拆完实测了一遍，6 个最炸能力和「能不能搜爆款」全扒出来了👇入口放结尾<br><br>1️⃣ 个人号免费开，一句话让 Agent 直接设「付费」和「赞赏」收钱<br>抖音小站现在还没给普通作者开直接现金分成、还要抢邀请码；小红书普通实名号直接就能开，而且官方刚刚放开权限，第三方 Agent 上传小工具时直接说一句「设为付费 3 元」或「开启赞赏」就能配好。<br>容器里甚至自带赞赏接口（rewardAuthor）和关闭时的赞赏挽留开关（setCloseRetentionEnabled）。<br><br>2️⃣ 官方直接白嫖大模型，免 API Key、不花你一分 Token 钱<br>翻官方文档看到最离谱的一条：小工具容器直接内置了 <a href="http://window.xhs.AI，可以调" target="_blank" rel="noopener noreferrer" class="inline-link">http://window.xhs.AI，可以调</a> DeepSeek-V4.1-Flash-1017 和小红书自研的「点点」模型（dots-3-note-prev），明确写着无需 API key、不收开发者 Token 费用。做 AI 问答、文案生成、个性化测试类小工具，直接省掉最大头的模型成本。<br><br>3️⃣ 真的出了官方 CLI + 开源 Skill + MCP 全家桶（redminitool）<br>我刚在本机装了官方 npm 包 @skillbuilder/minitool-cli（v0.2.2），官方专门配了 llms.txt 供 Agent 直读，还开了开源仓库 red-minitool/minitool-public-skill（3 天前刚更新，目前全网几乎没人注意到）。<br>拆开源码看，小红书 App 扫码登录、本地模拟器（dev）、真机预览（preview）、传包提审（upload / submit）和官方 MCP Server 全在包里。<br><br>4️⃣ 云存储 + 排行榜 + 振动陀螺仪，不是简陋静态页<br>官方容器给了跨设备云存储（同账号换手机也能接上存档）、公开排行榜、定位、短振动和陀螺仪接口，做记账本、打卡、测试、轻游戏都能接齐原生手感。<br><br>5️⃣ 打通小红书站内传播：一键发笔记 + 直接存 Live Photo<br>支持调起笔记发布页（postNote）带入工具产出的图文视频，还能用 saveMediaToPhotosAlbum 把图片、视频甚至 Live Photo 实况图批量存进手机相册，天然适合做壁纸、滤镜、模板、贺卡这类小红书高频刚需工具。<br><br>6️⃣ 做完直接挂进笔记底下，种草和变现一步闭环<br>从写 H5、本地自检、手机扫码真机试玩到上传提审，全流程交给 Claude Code / Codex / Antigravity 跑，过审后直接挂在笔记下面，用户刷到不用跳 App 当场用、当场付。<br><br>⚠️ 大家最关心的一个问题---&gt; <br>能不能拿这个 CLI「搜小红书爆款、扒笔记文案、自动回评论」？<br><br>实测拆完所有命令和 MCP 工具清单，结论是【不能】。<br>它专做「小工具」的开发、预览和上架管理，完全不含站内搜索和扒文案接口，想靠它全自动运营账号的兄弟别跑偏了。<br><br>另外，<br>• 免费白嫖的内置 AI 接口目前还在内测，需要在官方群提交 UID 给对应 appId 加白，没加白调用会直接报 AI_NOT_ALLOWED。<br>• 付费和赞赏要满足创服后台基础开通条件，而且首次发布一旦选定免费还是付费，上线后不能切换，提审前一定想清楚。<br>-------<br><br>怎么上手（支持 Claude Code / Codex / Antigravity / Cursor）：<br><br>1）走完整授权管理（含设付费、赞赏和自动提审）：<br>电脑打开小红书创作服务平台 <a href="https://creator.xiaohongshu.com/new/red-app" target="_blank" rel="noopener noreferrer" class="inline-link">https://creator.xiaohongshu.com/new/red-app</a> → Builder Hub → 小工具 → 点「用 Agent 创作」→ 勾选「让 Agent 帮我管理小工具」，把弹出的开发口令直接发给你的 Agent，按提示用小红书 App 扫码授权就行。<br><br>2）先装官方 CLI 和 Skill（纯开发与读文档）：<br>直接把官方安装指南链接甩给你的 Agent：<br><a href="https://miniapp-sandbox.xiaohongshu.com/minitool/guide/install.md" target="_blank" rel="noopener noreferrer" class="inline-link">https://miniapp-sandbox.xiaohongshu.com/minitool/guide/install.md</a><br><br>（消息线索感谢 @jev_chat 🙏，多发，多推！</div>
+          <div class="media-grid multi"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/721718e9c6a8.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/d50b720f92f6.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>Leaf Yeah!</strong> <span>@leaf_sanren</span></div>
+            <div class="quote-text">🔥大喜讯！！抖音又给 AI Agent 端出官方 CLI 了！！🤯<br><br>这次是直接给最近爆火的「抖音小站」配的正式版（v1.3.0，昨天刚编译的新包）！！我刚在本机亲手装完并实测了一遍，6 个最炸能力和实测门禁全扒出来了👇安装链接结尾<br><br>1️⃣ 零环境门槛，一行自动喂给本机所有 Agent<br>不用装 Node.js、Go、Python，也不用管理员权限。我刚跑完一行安装脚本，它秒下校验完 CLI（SDK 3.0.0），还顺手把官方技术 Skill（douyin-interact-bridge-skill）同时装进了本机的 Claude Code、Codex / Antigravity 和豆包目录。<br><br>2️⃣ 常见前端和游戏引擎通吃，老项目也能一键转<br>不只是手搓 Canvas 2D 和 Three.js，拆官方 Skill 包发现连 Cocos、LayaAir、Godot 甚至 GitHub 现成 H5 网页，都给了标准转换适配（注：PC 端目前暂不支持 Godot）。<br><br>3️⃣ 移动端 + PC 端双端通发（pack-pc / upload-pc）<br>PC 端直接跑标准 Chrome 环境，支持一条命令把移动端竖版包和 PC 横版包同时绑进同一个抖音作品里，一鱼两吃。<br><br>4️⃣ 本地模拟器自检 + 手机抖音扫码真机预览（preview / real-device-preview）<br>写完不用先上线，本地模拟器就能自动查白屏、中文方框、切页和首屏样式（style-check），也能直接生成二维码用手机抖音扫码实测手感。<br><br>5️⃣ 全网没人提的隐藏硬核能力：自带安卓性能诊断全家桶（perf）<br>翻 --help 才看到，官方居然内置了 perf collect / surfaces / devfreq / compare-package 和 GameDock 调试工具，连安卓启动耗时、渲染层、主分包体积对比都能命令行一键跑。<br><br>6️⃣ 一键打包校验 + 推草稿投稿（pack / upload / publish）<br>自动校验 50 MiB 包体和安全区打成 ZIP 推上后台，最后打开发布页交给你人眼点确认，全链路跑通。<br><br>⚠️ 说 3 个我本机实测出来的真坑（没有邀请码的兄弟必看）：<br><br>• 没邀请码/未登录前，官方 CLI 拦得很死：我刚实测未授权时跑 template、check、preview 都会直接报退出码 4 拦在门外，必须先扫码授权 + 填官方邀请码问卷等运营开通；好在官方 Skill 的全套规范和避坑库已经装进本机，等开通期间不影响先让 Agent 写好原型；<br><br>• 正式版所有命令千万别加 --lane，加了直接报错；审核红线极死，推荐流首屏只准单击，且整个互动内容禁止任何玩家自由文本输入；<br><br>• 顺手提个醒：上次我拆完 douyin-open-cli 当晚核心功能就被砍了，这次虽是抖音小站正经生产工具，但也别把全部身家押上去，先白嫖试水最稳😂<br><br>怎么装（Mac / Linux / Windows 全支持）：<br>直接把官网首屏这句话发给你的 Claude Code / Antigravity / Codex，它自己装好并引导你授权：<br><br>---<br>参考这个抖音小站CLI指南做安装以及引导:<br><a href="https://t.co/d2EfrVKsFT" style="color:#2563eb;word-break:break-all;">https://t.co/d2EfrVKsFT</a><br>---<br><br>（抖音小站官方门户：<a href="https://t.co/h9yEfx0UJl" style="color:#2563eb;word-break:break-all;">https://t.co/h9yEfx0UJl</a> ，邀请码问卷授权页里会直接弹）<br><br>上次吐槽抖音，这次确实得夸一句官方喂饭给 AI Agent 做得真彻底。。小红书你看看人家！！🫡<br><br>（消息线索感谢 @AllenZhanai 🙏）</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 168</span>
+            <span>🔁 152</span>
+            <span>❤️ 1,309</span>
+            <span>🔖 1,989</span>
+            <span>📊 15.7万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/leaf_sanren/status/2136650708330205466" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2136314128528740462" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/91552e7c2b80.webp" alt="歸藏(guizang.ai)" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">歸</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#27</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">歸藏(guizang.ai)</span>
+                <span class="author-handle">@op7418</span>
+                <span class="time">· 12-25 12:12 · 379 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">尝试用 6.3 Astra 做人形精细建模和动作绑定，没想到真的可以！</div>
+              <div class="card-stats-mini">❤️ 494 · 👀 4.5万 · 🔁 47</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">尝试用 6.3 Astra 做人形精细建模和动作绑定，没想到真的可以！<br><br>每个部件都是可动的，所以做动作捕捉和动作模拟就会非常真实，不容易穿帮。<br><br>整个流程大致是：<br><br>1. 生成参考图，基于参考图生成 360 度视频，再基于视频拆帧进行 3D 建模<br>2. GPT-Image 重绘材质，展开 UV 进行贴图，有两套 UV<br>3. 骨骼绑定，2968 个可编辑对象、131 万个三角面，167 根骨骼<br>4. 根据视频绑定动作，调整重心、步伐、关节轨迹<br>5. 物理模拟，主要是优化靶子的受击效果<br>6. 特效优化，使用体积散射模拟打击产生的浮尘<br>7. 用 Codex 昨天新上的音效生成能力，生成对应的走路和打击音效，还包括机器人的电机音效<br><br>这里面只使用了Blender 和 GPT-image 图片模型生成 UV 贴图，没有使用类似 Tripo 的 3D 模型。</div>
+          <div class="video-wrap"><video class="media-video lazy-video" controls preload="none" data-poster="./media/2026-12-27/105791deed06.webp"><source data-src="https://video.twimg.com/amplify_video/2136313896898326529/vid/avc1/1920x1080/Y71YdF14KKxnwUoa.mp4?tag=29" type="video/mp4">您的浏览器不支持视频播放</video></div>
+          
+          <div class="x-action-bar">
+            <span>💬 132</span>
+            <span>🔁 47</span>
+            <span>❤️ 494</span>
+            <span>🔖 494</span>
+            <span>📊 4.5万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/op7418/status/2136314128528740462" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2136304502227775942" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/369c63056eff.webp" alt="Leaf Yeah!" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">L</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#28</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">Leaf Yeah!</span>
+                <span class="author-handle">@leaf_sanren</span>
+                <span class="time">· 12-25 11:34 · 1,576 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">🔥大喜讯！！抖音又给 AI Agent 端出官方 CLI 了！！🤯</div>
+              <div class="card-stats-mini">❤️ 179 · 👀 16.1万 · 🔁 18</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">🔥大喜讯！！抖音又给 AI Agent 端出官方 CLI 了！！🤯<br><br>这次是直接给最近爆火的「抖音小站」配的正式版（v1.3.0，昨天刚编译的新包）！！我刚在本机亲手装完并实测了一遍，6 个最炸能力和实测门禁全扒出来了👇安装链接结尾<br><br>1️⃣ 零环境门槛，一行自动喂给本机所有 Agent<br>不用装 Node.js、Go、Python，也不用管理员权限。我刚跑完一行安装脚本，它秒下校验完 CLI（SDK 3.0.0），还顺手把官方技术 Skill（douyin-interact-bridge-skill）同时装进了本机的 Claude Code、Codex / Antigravity 和豆包目录。<br><br>2️⃣ 常见前端和游戏引擎通吃，老项目也能一键转<br>不只是手搓 Canvas 2D 和 Three.js，拆官方 Skill 包发现连 Cocos、LayaAir、Godot 甚至 GitHub 现成 H5 网页，都给了标准转换适配（注：PC 端目前暂不支持 Godot）。<br><br>3️⃣ 移动端 + PC 端双端通发（pack-pc / upload-pc）<br>PC 端直接跑标准 Chrome 环境，支持一条命令把移动端竖版包和 PC 横版包同时绑进同一个抖音作品里，一鱼两吃。<br><br>4️⃣ 本地模拟器自检 + 手机抖音扫码真机预览（preview / real-device-preview）<br>写完不用先上线，本地模拟器就能自动查白屏、中文方框、切页和首屏样式（style-check），也能直接生成二维码用手机抖音扫码实测手感。<br><br>5️⃣ 全网没人提的隐藏硬核能力：自带安卓性能诊断全家桶（perf）<br>翻 --help 才看到，官方居然内置了 perf collect / surfaces / devfreq / compare-package 和 GameDock 调试工具，连安卓启动耗时、渲染层、主分包体积对比都能命令行一键跑。<br><br>6️⃣ 一键打包校验 + 推草稿投稿（pack / upload / publish）<br>自动校验 50 MiB 包体和安全区打成 ZIP 推上后台，最后打开发布页交给你人眼点确认，全链路跑通。<br><br>⚠️ 说 3 个我本机实测出来的真坑（没有邀请码的兄弟必看）：<br><br>• 没邀请码/未登录前，官方 CLI 拦得很死：我刚实测未授权时跑 template、check、preview 都会直接报退出码 4 拦在门外，必须先扫码授权 + 填官方邀请码问卷等运营开通；好在官方 Skill 的全套规范和避坑库已经装进本机，等开通期间不影响先让 Agent 写好原型；<br><br>• 正式版所有命令千万别加 --lane，加了直接报错；审核红线极死，推荐流首屏只准单击，且整个互动内容禁止任何玩家自由文本输入；<br><br>• 顺手提个醒：上次我拆完 douyin-open-cli 当晚核心功能就被砍了，这次虽是抖音小站正经生产工具，但也别把全部身家押上去，先白嫖试水最稳😂<br><br>怎么装（Mac / Linux / Windows 全支持）：<br>直接把官网首屏这句话发给你的 Claude Code / Antigravity / Codex，它自己装好并引导你授权：<br><br>---<br>参考这个抖音小站CLI指南做安装以及引导:<br><a href="https://creator.douyin.com/doubridge/interact_bridge_cli/install.md" target="_blank" rel="noopener noreferrer" class="inline-link">https://creator.douyin.com/doubridge/interact_bridge_cli/install.md</a><br>---<br><br>（抖音小站官方门户：<a href="https://creator.douyin.com/doubridge" target="_blank" rel="noopener noreferrer" class="inline-link">https://creator.douyin.com/doubridge</a> ，邀请码问卷授权页里会直接弹）<br><br>上次吐槽抖音，这次确实得夸一句官方喂饭给 AI Agent 做得真彻底。。小红书你看看人家！！🫡<br><br>（消息线索感谢 @AllenZhanai 🙏）</div>
+          <div class="media-grid multi"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/9ed6f8a9216e.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/fe407ee17f3d.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>AllenZhan</strong> <span>@AllenZhanai</span></div>
+            <div class="quote-text">都在传抖音小站是 2027 零成本起号新红利，有人用 AI 20 分钟搓个小游戏一天涨粉 10 万。<br><br>但真上手卡死普通人的从不是写代码——字节官方 CLI 自带技术 Skill 管打包，难的是做什么玩法让人刷到就想点。<br><br>6 套高停留纯单击母版已开源成策划 Skill，附可玩 Demo 👇</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 34</span>
+            <span>🔁 18</span>
+            <span>❤️ 179</span>
+            <span>🔖 225</span>
+            <span>📊 16.1万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/leaf_sanren/status/2136304502227775942" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2136650169361772612" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/0333edfa25a4.webp" alt="宝玉" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">宝</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#29</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">宝玉</span>
+                <span class="author-handle">@dotey</span>
+                <span class="time">· 12-26 10:27 · 435 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">分享一点经验，关于我如何应用这篇设计精品文章的。</div>
+              <div class="card-stats-mini">❤️ 192 · 👀 2.4万 · 🔁 20</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">分享一点经验，关于我如何应用这篇设计精品文章的。<br><br>在看到这篇文章之前，我就在折腾 Open Artifacts 的 docs 里面的排版，就是看着有点别扭，你又说不上哪里不对。<br><br>现在有这篇文章有参考，就简单很多，我让 Agent 去阅读这篇文章，然后根据文章内容来优化样式，让它重点看中英文混排这种场景。<br><br>这里面有个技巧就是让它给我一份含有对比图的报告。因为如果没有对比你很难知道它改了哪，到底是更好了还是更坏了还是差不多。<br><br>当它做完了一看对比图，你就可以看出明显看起来舒服多了，没那么拥挤。<br><br>这就是专业能力的重要性，一篇文章就可以帮助很多人优化好样式问题。<br><br>到这一步其实还没完，可以举一反三看这个样式是否还可以应用到其他地方。<br><br>所以我就在这个会话里面，让 Agent 继续用相同的模式去优化其他地方的文字样式，并且给我生成对比图让我好看看效果。<br><br>简单总结下：专业知识给 Agent 专业指导，可视化报告方便人去验收，举一反三将相同的模式应用到其他地方。</div>
+          <div class="media-grid multi"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/0609605309fa.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/bbce888beb0e.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/44be4fb57a22.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/ecbcc39bfec5.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/0cc6100c34c1.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-27/0e31551b47bc.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>Cuvii</strong> <span>@thecuvii</span></div>
+            <div class="quote-text">同样是 16px，为什么有的字体看起来就是大一号？<br><br>标题和正文怎么拉开层级，行高字距怎么调，中英文怎么混排，还有字体怎么挑、字号怎么定？<br><br>我们来聊一聊。</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 82</span>
+            <span>🔁 20</span>
+            <span>❤️ 192</span>
+            <span>🔖 240</span>
+            <span>📊 2.4万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/dotey/status/2136650169361772612" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2136331322117537895" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-27/91552e7c2b80.webp" alt="歸藏(guizang.ai)" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">歸</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#30</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">歸藏(guizang.ai)</span>
+                <span class="author-handle">@op7418</span>
+                <span class="time">· 12-25 13:20 · 69 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">把这个模型部署到线上了，谨慎打开极致模式</div>
+              <div class="card-stats-mini">❤️ 3 · 👀 4,420</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text"><a href="https://guizang-robot-fight.op7418.chatgpt.site" target="_blank" rel="noopener noreferrer" class="inline-link">https://guizang-robot-fight.op7418.chatgpt.site</a><br><br>把这个模型部署到线上了，谨慎打开极致模式</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 1</span>
+            <span>🔁 0</span>
+            <span>❤️ 3</span>
+            <span>🔖 1</span>
+            <span>📊 4,420</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/op7418/status/2136331322117537895" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      </div>
+    </details>
+  </div>
+  <div id="fabBar" class="fab-bar">
+    <button type="button" id="fabCollapseCurrent" class="fab-btn primary">🔼 收起当前</button>
+    <button type="button" id="fabTop" class="fab-btn">⬆️ 回顶部</button>
+  </div>
+  <div id="lightbox" class="lightbox"><img id="lightboxImg" src="" alt="原图预览"></div>
+  <script>
+    const currentDate = "2026-12-27";
+    const cards = Array.from(document.querySelectorAll('details.card'));
+    const sections = Array.from(document.querySelectorAll('details.section-group'));
+    const searchBox = document.getElementById('searchBox');
+    let currentFilter = 'all';
+
+    const themeBtn = document.getElementById('themeToggle');
+    function applyTheme(dark) {
+      document.body.classList.toggle('dark', dark);
+      themeBtn.textContent = dark ? '☀️ 浅色模式' : '🌙 暗黑模式';
+      try { localStorage.setItem('x_digest_theme', dark ? 'dark' : 'light'); } catch (e) {}
+    }
+    try {
+      if (localStorage.getItem('x_digest_theme') === 'dark') applyTheme(true);
+    } catch (e) {}
+    themeBtn.addEventListener('click', () => applyTheme(!document.body.classList.contains('dark')));
+
+    const dateSelect = document.getElementById('dateSelect');
+    fetch('./dates.json?t=' + Date.now())
+      .then(r => r.ok ? r.json() : [])
+      .then(dates => {
+        if (!Array.isArray(dates) || !dates.length) return;
+        const set = Array.from(new Set([currentDate, ...dates])).sort().reverse();
+        dateSelect.innerHTML = set.map(d => `<option value="${d}" ${d === currentDate ? 'selected' : ''}>📅 ${d}${d === currentDate ? '（当前）' : ''}</option>`).join('');
+      })
+      .catch(() => {});
+    dateSelect.addEventListener('change', () => {
+      const d = dateSelect.value;
+      if (d && d !== currentDate) location.href = './' + d + '.html';
+    });
+
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const code = btn.closest('.code-wrap')?.querySelector('code')?.innerText || '';
+        if (!code) return;
+        navigator.clipboard.writeText(code).then(() => {
+          btn.textContent = '✅ 已复制';
+          setTimeout(() => btn.textContent = '📋 一键复制', 1600);
+        }).catch(() => {});
+      });
+    });
+
+    // True on-demand media hydration (only loads images when section/card actually opens)
+    function hydrateAvatars(sectionEl) {
+      sectionEl.querySelectorAll('img.lazy-avatar[data-src]').forEach(img => {
+        img.src = img.dataset.src;
+        img.removeAttribute('data-src');
+      });
+    }
+    function hydrateCardMedia(cardEl) {
+      cardEl.querySelectorAll('img.lazy-media[data-src]').forEach(img => {
+        img.src = img.dataset.src;
+        img.removeAttribute('data-src');
+      });
+      cardEl.querySelectorAll('video.lazy-video').forEach(vid => {
+        if (vid.dataset.poster) {
+          vid.poster = vid.dataset.poster;
+          vid.removeAttribute('data-poster');
+        }
+        const srcEl = vid.querySelector('source[data-src]');
+        if (srcEl) {
+          srcEl.src = srcEl.dataset.src;
+          srcEl.removeAttribute('data-src');
+          vid.load();
+        }
+      });
+    }
+
+    // Single-article (accordion) mode toggle (default ON)
+    let singleMode = true;
+    const singleModeBtn = document.getElementById('singleModeBtn');
+    try {
+      const savedSingle = localStorage.getItem('x_digest_single_mode');
+      if (savedSingle === '0') singleMode = false;
+    } catch (e) {}
+    function syncSingleModeUI() {
+      singleModeBtn.classList.toggle('active', singleMode);
+      singleModeBtn.textContent = singleMode ? '📌 单篇模式：开' : '📌 单篇模式：关';
+    }
+    syncSingleModeUI();
+    singleModeBtn.addEventListener('click', () => {
+      singleMode = !singleMode;
+      syncSingleModeUI();
+      try { localStorage.setItem('x_digest_single_mode', singleMode ? '1' : '0'); } catch (e) {}
+    });
+
+    sections.forEach(s => {
+      s.addEventListener('toggle', () => {
+        if (s.open) hydrateAvatars(s);
+      });
+    });
+
+    cards.forEach(c => {
+      c.addEventListener('toggle', () => {
+        if (c.open) {
+          hydrateCardMedia(c);
+          if (singleMode) {
+            cards.forEach(other => { if (other !== c && other.open) other.open = false; });
+          }
+        }
+        updateFabVisibility();
+      });
+    });
+
+    // Bottom "🔼 收起本文" button inside each article
+    document.querySelectorAll('.collapse-self-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const card = btn.closest('details.card');
+        if (!card) return;
+        card.open = false;
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+
+    // Floating quick bar ("🔼 收起当前" & "⬆️ 回顶部")
+    const fabBar = document.getElementById('fabBar');
+    const fabCollapseBtn = document.getElementById('fabCollapseCurrent');
+    function findActiveOpenCard() {
+      const openCards = cards.filter(c => c.open && !c.classList.contains('hidden'));
+      if (!openCards.length) return null;
+      const midY = window.innerHeight * 0.4;
+      let best = openCards[0];
+      let bestDist = Infinity;
+      openCards.forEach(c => {
+        const rect = c.getBoundingClientRect();
+        if (rect.top <= midY && rect.bottom >= 0) {
+          best = c;
+          bestDist = 0;
+        } else {
+          const dist = Math.min(Math.abs(rect.top - midY), Math.abs(rect.bottom - midY));
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = c;
+          }
+        }
+      });
+      return best;
+    }
+    function updateFabVisibility() {
+      const hasOpen = cards.some(c => c.open && !c.classList.contains('hidden'));
+      fabBar.classList.toggle('show', window.scrollY > 240 || hasOpen);
+      fabCollapseBtn.style.display = hasOpen ? 'block' : 'none';
+    }
+    window.addEventListener('scroll', updateFabVisibility, { passive: true });
+    fabCollapseBtn.addEventListener('click', () => {
+      const active = findActiveOpenCard();
+      if (!active) return;
+      active.open = false;
+      active.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      updateFabVisibility();
+    });
+    document.getElementById('fabTop').addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lightboxImg');
+    document.querySelectorAll('.zoomable').forEach(img => {
+      img.addEventListener('click', (e) => {
+        e.stopPropagation();
+        lbImg.src = img.src;
+        lb.classList.add('open');
+      });
+    });
+    lb.addEventListener('click', () => lb.classList.remove('open'));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('open'); });
+
+    function applyFilter() {
+      const kw = (searchBox.value || '').trim().toLowerCase();
+      cards.forEach(c => {
+        const matchGroup = currentFilter === 'all' || c.dataset.group === currentFilter;
+        const matchKw = !kw || c.textContent.toLowerCase().includes(kw);
+        c.classList.toggle('hidden', !(matchGroup && matchKw));
+      });
+      sections.forEach(s => {
+        const grp = s.dataset.section;
+        const hasVisible = cards.some(c => c.dataset.group === grp && !c.classList.contains('hidden'));
+        s.classList.toggle('hidden', !hasVisible);
+        if (hasVisible && (kw || currentFilter !== 'all')) {
+          s.open = true;
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-filter]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        applyFilter();
+      });
+    });
+    searchBox.addEventListener('input', applyFilter);
+    document.getElementById('expandAll').addEventListener('click', () => {
+      singleMode = false;
+      syncSingleModeUI();
+      sections.forEach(s => { if (!s.classList.contains('hidden')) { s.open = true; hydrateAvatars(s); } });
+      cards.forEach(c => { if (!c.classList.contains('hidden')) { c.open = true; hydrateCardMedia(c); } });
+    });
+    document.getElementById('collapseAll').addEventListener('click', () => {
+      cards.forEach(c => c.open = false);
+      sections.forEach(s => s.open = false);
+    });
+
+    function openTargetPost() {
+      const params = new URLSearchParams(location.search);
+      const qPost = params.get('post');
+      let targetId = '';
+      if (qPost) {
+        targetId = qPost.startsWith('post-') ? qPost : ('post-' + qPost);
+      } else if (location.hash && location.hash.startsWith('#post-')) {
+        targetId = location.hash.slice(1);
+      }
+      if (!targetId) return;
+      const target = document.getElementById(targetId);
+      if (target && target.tagName === 'DETAILS') {
+        const parentSection = target.closest('details.section-group');
+        if (parentSection) {
+          parentSection.open = true;
+          hydrateAvatars(parentSection);
+        }
+        target.open = true;
+        hydrateCardMedia(target);
+        cards.forEach(c => c.classList.remove('focused'));
+        target.classList.add('focused');
+        updateFabVisibility();
+        setTimeout(() => {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      }
+    }
+    window.addEventListener('hashchange', openTargetPost);
+    openTargetPost();
+  </script>
+</body>
+</html>
