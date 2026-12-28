@@ -549,29 +549,34 @@ _TAVILY_EXHAUSTED = False
 
 
 def _search_urls_via_free_engines(query: str, time_range: str = "day", max_results: int = 12) -> List[str]:
-    """Zero-quota, API-key-free fallback URL discovery on x.com using DuckDuckGo (ddgs) + Bing RSS."""
+    """Zero-quota, API-key-free fallback URL discovery on x.com with strict recency filters."""
     found: List[str] = []
     seen: set[str] = set()
     ddg_query = query if "site:x.com" in query.lower() else f"site:x.com {query}"
     timelimit = "d" if time_range == "day" else "w"
+    since_date = (datetime.now(timezone.utc) - timedelta(days=2 if time_range == "day" else 4)).strftime("%Y-%m-%d")
 
-    # 1) DuckDuckGo Search via ddgs
+    # 1) DuckDuckGo Search via ddgs (explicitly using duckduckgo/bing backends to avoid mojeek timeouts)
     try:
         from ddgs import DDGS
 
         with DDGS() as ddgs:
-            for r in ddgs.text(ddg_query, timelimit=timelimit, max_results=max_results) or []:
+            for r in ddgs.text(ddg_query, timelimit=timelimit, max_results=max_results, backend="duckduckgo") or []:
                 href = (r.get("href") or r.get("url") or "").strip()
                 if href and href not in seen:
                     seen.add(href)
                     found.append(href)
     except Exception as exc:
-        print(f"[WARN] DuckDuckGo 检索异常（将尝试 Bing RSS 兜底）：{exc}")
+        print(f"[WARN] DuckDuckGo 检索异常（将尝试 Bing 24h RSS 兜底）：{exc}")
 
-    # 2) Bing RSS fallback if DuckDuckGo returned too few links
-    if len(found) < 4:
+    # 2) Bing RSS with strict freshness filter (ez1 = past 24 hours, ez2 = past 7 days)
+    if len(found) < 6:
         try:
-            rss_url = f"https://www.bing.com/search?q={quote(ddg_query)}&format=rss&count={max_results}"
+            ez_filter = 'ex1:"ez1"' if time_range == "day" else 'ex1:"ez2"'
+            rss_url = (
+                f"https://www.bing.com/search?q={quote(ddg_query)}"
+                f"&filters={quote(ez_filter)}&format=rss&count={max_results}"
+            )
             resp = requests.get(
                 rss_url,
                 headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
@@ -585,9 +590,112 @@ def _search_urls_via_free_engines(query: str, time_range: str = "day", max_resul
                         seen.add(href)
                         found.append(href)
         except Exception as exc:
-            print(f"[WARN] Bing RSS 检索异常：{exc}")
+            print(f"[WARN] Bing 时效 RSS 检索异常：{exc}")
+
+    # 3) Google News RSS recent X status discovery as extra fresh source
+    if len(found) < 6:
+        try:
+            gn_query = f"{ddg_query} after:{since_date}"
+            gn_url = f"https://news.google.com/rss/search?q={quote(gn_query)}&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+            resp = requests.get(
+                gn_url,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+                timeout=15,
+            )
+            if resp.status_code == 200 and resp.text.strip().startswith("<"):
+                root = ET.fromstring(resp.text)
+                for item in root.findall(".//item"):
+                    desc = (item.findtext("description") or "") + " " + (item.findtext("link") or "")
+                    for m in re.finditer(r"https?://(?:x\.com|twitter\.com)/[A-Za-z0-9_]+/status/\d+", desc):
+                        href = m.group(0)
+                        if href not in seen:
+                            seen.add(href)
+                            found.append(href)
+        except Exception:
+            pass
 
     return found
+
+
+def fetch_recent_ids_via_syndication(handle: str) -> List[str]:
+    """Fetch a user's latest tweet URLs directly from X's public timeline embed endpoint (zero API quota)."""
+    url = f"https://syndication.twitter.com/srv/timeline-profile/screen-name/{handle}"
+    try:
+        resp = requests.get(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml",
+            },
+            timeout=12,
+        )
+        if resp.status_code != 200:
+            return []
+        ids: List[str] = []
+        seen: set[str] = set()
+        # Extract tweet IDs from __NEXT_DATA__ or status links
+        for m in re.finditer(r'"id_str"\s*:\s*"(\d{15,22})"', resp.text):
+            tid = m.group(1)
+            if tid not in seen:
+                seen.add(tid)
+                ids.append(f"https://x.com/{handle}/status/{tid}")
+            if len(ids) >= 12:
+                break
+        return ids
+    except Exception:
+        return []
+
+
+def load_sent_ids(sent_ids_url: str) -> set[str]:
+    """Load tweet IDs already sent in the past 14 days from GitHub Pages sent_ids.json."""
+    if not sent_ids_url:
+        return set()
+    try:
+        sep = "&" if "?" in sent_ids_url else "?"
+        resp = requests.get(f"{sent_ids_url}{sep}t={int(time.time())}", timeout=10)
+        if resp.status_code != 200:
+            return set()
+        data = resp.json()
+        if isinstance(data, dict):
+            # Format: {"YYYY-MM-DD": ["id1", "id2", ...]}
+            ids: set[str] = set()
+            for v in data.values():
+                if isinstance(v, list):
+                    ids.update(str(x) for x in v)
+            print(f"[INFO] 已加载历史去重记录：{len(ids)} 条已推送推文 ID（将自动跳过，绝不重复发送）")
+            return ids
+        if isinstance(data, list):
+            ids = {str(x) for x in data}
+            print(f"[INFO] 已加载历史去重记录：{len(ids)} 条已推送推文 ID")
+            return ids
+    except Exception:
+        pass
+    return set()
+
+
+def save_sent_ids(sent_ids_url: str, out_path: str, date_str: str, new_ids: List[str]) -> None:
+    """Merge today's sent tweet IDs into sent_ids.json (retaining the latest 14 days)."""
+    history: dict[str, List[str]] = {}
+    if sent_ids_url:
+        try:
+            sep = "&" if "?" in sent_ids_url else "?"
+            resp = requests.get(f"{sent_ids_url}{sep}t={int(time.time())}", timeout=10)
+            if resp.status_code == 200:
+                data = resp.json()
+                if isinstance(data, dict):
+                    history = {k: list(v) for k, v in data.items() if isinstance(v, list)}
+        except Exception:
+            pass
+    existing_today = set(history.get(date_str, []))
+    existing_today.update(new_ids)
+    history[date_str] = sorted(existing_today)
+    # Keep only the latest 14 dates
+    recent_dates = sorted(history.keys(), reverse=True)[:14]
+    trimmed = {d: history[d] for d in recent_dates}
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(trimmed, f, ensure_ascii=False, indent=2)
+    print(f"[INFO] 已更新跨天去重文件：{out_path}（今日新增 {len(new_ids)} 条，保留近 {len(trimmed)} 天记录）")
 
 
 def _search_x_urls(api_key: str, query: str, time_range: str = "day", max_results: int = 10) -> List[str]:
@@ -668,12 +776,14 @@ def _fetch_tavily_category(
     if len(candidate_urls) < limit * 2:
         discover("week")
 
-    # 统一通过 fxtwitter 拉取干净的完整正文（拒绝 Tavily 网页杂乱 HTML）
+    # 严格只保留 48 小时内（今天或昨天）的帖子，绝不用老帖凑数导致每天重复！
     fresh_posts: List[Post] = []
-    older_backup: List[Post] = []
     for url in candidate_urls:
         fx = fetch_full_tweet_via_fxtwitter(url)
         if not fx:
+            continue
+        created_ts = int(fx.get("created_ts") or 0)
+        if created_ts == 0 or created_ts < cutoff_ts:
             continue
         text = clean_tweet_text(fx.get("text") or "")
         if not text:
@@ -706,24 +816,16 @@ def _fetch_tavily_category(
             quote_text=fx.get("quote_text") or "",
         )
         p.title = make_clean_title(p)
+        fresh_posts.append(p)
 
-        created_ts = int(fx.get("created_ts") or 0)
-        if created_ts == 0 or created_ts >= cutoff_ts:
-            fresh_posts.append(p)
-        else:
-            older_backup.append(p)
-
-    # 按综合热度（点赞/转发/收藏/浏览量）降序排序
+    # 按综合热度（点赞/转发/收藏/浏览量）降序排序，严格只选今昨两天的高热新帖
     fresh_posts.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
-    older_backup.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
     selected = fresh_posts[:limit]
-    if len(selected) < limit:
-        selected.extend(older_backup[: limit - len(selected)])
 
     avg_len = int(sum(len(p.text) for p in selected) / max(len(selected), 1))
     print(
-        f"[INFO] [{category_label}] 候选 {len(candidate_urls)} 条 -> 48小时内合格 {len(fresh_posts)} 条 -> 选出 {len(selected)} 条"
-        f"（全部为干净中文正文，平均字数 {avg_len}）"
+        f"[INFO] [{category_label}] 候选 {len(candidate_urls)} 条 -> 48小时内全新合格 {len(fresh_posts)} 条 -> 选出 {len(selected)} 条"
+        f"（严格今昨两天高热中文帖，平均字数 {avg_len}）"
     )
     for i, p in enumerate(selected, 1):
         print(f"[AUDIT] {category_label} #{i}: {p.title} | {p.created_at} | {len(p.text)}字 | 👍{p.likes} 👀{p.views}")
@@ -817,33 +919,44 @@ def fetch_watched_accounts(
 
     for handle in cleaned_handles:
         handle_posts: List[Post] = []
-        handle_backup: List[Post] = []
         candidate_urls: List[str] = []
 
-        for time_range in ("day", "week"):
-            if len(candidate_urls) >= 4:
-                break
-            q_handle = f"site:x.com/{handle}/status" if (_TAVILY_EXHAUSTED or not api_key) else f"x.com/{handle}/status"
-            urls = _search_x_urls(api_key, q_handle, time_range=time_range, max_results=8)
-
-            for raw_url in urls:
-                url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
-                m = re.search(r"x\.com/([^/]+)/status/(\d+)", url, flags=re.IGNORECASE)
-                if not m or m.group(1).lower() != handle.lower():
-                    continue
-                tid = m.group(2)
-                if tid in seen_ids:
-                    continue
+        # 1) 优先用 X 官方公开时间线接口拉取该博主最新推文（零 API 额度消耗、100% 实时）
+        for syn_url in fetch_recent_ids_via_syndication(handle):
+            tid = extract_tweet_id(syn_url)
+            if tid and tid not in seen_ids:
                 seen_ids.add(tid)
-                candidate_urls.append(f"https://x.com/{m.group(1)}/status/{tid}")
+                candidate_urls.append(syn_url)
 
-            # 仅在 Tavily 未耗尽且 day 已抓到候选时跳过 week，大幅节省 Tavily 额度
-            if candidate_urls and time_range == "day":
-                break
+        # 2) 若时间线接口未返回，再回退到 Tavily / 免费时效搜索引擎
+        if not candidate_urls:
+            for time_range in ("day", "week"):
+                if len(candidate_urls) >= 5:
+                    break
+                q_handle = f"site:x.com/{handle}/status" if (_TAVILY_EXHAUSTED or not api_key) else f"x.com/{handle}/status"
+                urls = _search_x_urls(api_key, q_handle, time_range=time_range, max_results=8)
+
+                for raw_url in urls:
+                    url = raw_url.replace("https://twitter.com/", "https://x.com/").split("?")[0]
+                    m = re.search(r"x\.com/([^/]+)/status/(\d+)", url, flags=re.IGNORECASE)
+                    if not m or m.group(1).lower() != handle.lower():
+                        continue
+                    tid = m.group(2)
+                    if tid in seen_ids:
+                        continue
+                    seen_ids.add(tid)
+                    candidate_urls.append(f"https://x.com/{m.group(1)}/status/{tid}")
+
+                if candidate_urls and time_range == "day":
+                    break
 
         for url in candidate_urls:
             fx = fetch_full_tweet_via_fxtwitter(url)
             if not fx:
+                continue
+            created_ts = int(fx.get("created_ts") or 0)
+            # 严格只保留今昨两天（48 小时内）的新更新
+            if created_ts == 0 or created_ts < cutoff_ts:
                 continue
             text = clean_tweet_text(fx.get("text") or "")
             if not text or len(text) < 20:
@@ -890,15 +1003,11 @@ def fetch_watched_accounts(
             if translated and not p.title.startswith("[译]"):
                 p.title = f"[译] {p.title}"
 
-            created_ts = int(fx.get("created_ts") or 0)
-            if created_ts == 0 or created_ts >= cutoff_ts:
-                handle_posts.append(p)
-            else:
-                handle_backup.append(p)
+            handle_posts.append(p)
 
         handle_posts.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
         chosen = handle_posts[:per_handle_limit]
-        print(f"[DEBUG]   @{handle}: 候选 {len(candidate_urls)} 条 -> 48小时内 {len(handle_posts)} 条 -> 选出 {len(chosen)} 条")
+        print(f"[DEBUG]   @{handle}: 候选 {len(candidate_urls)} 条 -> 48小时内全新 {len(handle_posts)} 条 -> 选出 {len(chosen)} 条")
         all_selected.extend(chosen)
 
     all_selected.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
@@ -910,49 +1019,54 @@ def fetch_watched_accounts(
 
 def fetch_via_tavily(
     api_key: str,
-    tutorial_limit: int = 15,
-    news_limit: int = 10,
+    tutorial_limit: int = 0,
+    news_limit: int = 15,
     watch_handles: Optional[List[str]] = None,
+    already_sent_ids: Optional[set[str]] = None,
 ) -> List[Post]:
-    print(f"[INFO] 正在通过 Tavily + fxtwitter 检索：{news_limit} 条最新高热 AI 前沿资讯 + {tutorial_limit} 条中文 AI 教程/干货...")
+    print(f"[INFO] 正在检索今昨两天（48小时内）高热内容：{news_limit} 条 AI 前沿资讯 + 特别关注博主 Top 2（已取消教程板块）...")
     news_queries = [
-        "Claude Anthropic Gemini Google AI 发布 更新 新模型",
-        "ChatGPT OpenAI GPT DeepSeek Qwen 大模型 发布 开源",
-        "Grok xAI Kimi AI 大模型 重磅 发布 官宣 最新消息",
+        "Claude Anthropic Gemini Google AI 发布 更新 新模型 新功能",
+        "ChatGPT OpenAI GPT DeepSeek Qwen 大模型 发布 开源 突破",
+        "Grok xAI Kimi MiniMax AI 大模型 重磅 发布 官宣 最新",
+        "AI 行业 重磅 新闻 大模型 算力 Agent 发布 爆料",
+        "人工智能 前沿 论文 新模型 开源 测评 刚发布",
     ]
     tutorial_queries = [
         "AI 教程 保姆级 手把手 实战 工作流",
         "Claude Cursor Agent MCP Skill 教程 指南 开源",
-        "大模型 AI 编程 ComfyUI 视频 提示词 干货 实测",
-        "AI 工具 自动化 部署 Antigravity 源码 完整教程",
     ]
 
-    seen_ids: set[str] = set()
+    seen_ids: set[str] = set(already_sent_ids or set())
     watched = fetch_watched_accounts(api_key, watch_handles or [], exclude_ids=seen_ids, per_handle_limit=2, max_age_hours=48)
     seen_ids.update(extract_tweet_id(p.url) for p in watched if extract_tweet_id(p.url))
 
-    news = _fetch_tavily_category(
-        api_key=api_key,
-        queries=news_queries,
-        limit=news_limit,
-        category_label="AI 前沿资讯",
-        exclude_ids=seen_ids,
-        min_chinese_chars=25,
-        require_major_model=True,
-        max_age_hours=48,
-    )
-    seen_ids.update(extract_tweet_id(p.url) for p in news if extract_tweet_id(p.url))
+    news: List[Post] = []
+    if news_limit > 0:
+        news = _fetch_tavily_category(
+            api_key=api_key,
+            queries=news_queries,
+            limit=news_limit,
+            category_label="AI 前沿资讯",
+            exclude_ids=seen_ids,
+            min_chinese_chars=20,
+            require_major_model=True,
+            max_age_hours=48,
+        )
+        seen_ids.update(extract_tweet_id(p.url) for p in news if extract_tweet_id(p.url))
 
-    tutorials = _fetch_tavily_category(
-        api_key=api_key,
-        queries=tutorial_queries,
-        limit=tutorial_limit,
-        category_label="AI 教程与干货",
-        exclude_ids=seen_ids,
-        min_chinese_chars=45,
-        require_major_model=False,
-        max_age_hours=48,
-    )
+    tutorials: List[Post] = []
+    if tutorial_limit > 0:
+        tutorials = _fetch_tavily_category(
+            api_key=api_key,
+            queries=tutorial_queries,
+            limit=tutorial_limit,
+            category_label="AI 教程与干货",
+            exclude_ids=seen_ids,
+            min_chinese_chars=45,
+            require_major_model=False,
+            max_age_hours=48,
+        )
     return watched + news + tutorials
 
 
@@ -1013,6 +1127,7 @@ def enrich_with_llm(posts: List[Post]) -> List[Post]:
         print(f"[WARN] 大模型摘要生成失败，将直接展示完整正文：{exc}")
         _default_title_and_fulltext(posts)
     return posts
+
 
 # ---------------------------------------------------------------------------
 # Email Rendering & SMTP Delivery
@@ -1104,30 +1219,35 @@ def build_email_html(posts: List[Post], date_str: str, reader_url: str = "") -> 
 
     sections_html: List[str] = []
     idx = 1
+    sec_num = 1
+    cn_nums = {1: "一", 2: "二", 3: "三"}
 
     if news:
         n_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(news))
         idx += len(news)
         sections_html.append(
-            f'<h2 style="margin:18px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #7e22ce;padding-left:10px;">一、今日 AI 最新前沿资讯（{len(news)} 条）</h2>'
+            f'<h2 style="margin:18px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #7e22ce;padding-left:10px;">{cn_nums[sec_num]}、今日 AI 最新前沿资讯（{len(news)} 条）</h2>'
             + n_cards
         )
+        sec_num += 1
 
     if tutorials:
         t_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(tutorials))
         idx += len(tutorials)
         sections_html.append(
-            f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #2563eb;padding-left:10px;">二、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>'
+            f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #2563eb;padding-left:10px;">{cn_nums[sec_num]}、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</h2>'
             + t_cards
         )
+        sec_num += 1
 
     if watched:
         w_cards = "".join(_render_digest_card_html(idx + i, p, reader_url=reader_url) for i, p in enumerate(watched))
         idx += len(watched)
         sections_html.append(
-            f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #d97706;padding-left:10px;">三、⭐ 特别关注博主今日更新（{len(watched)} 条）</h2>'
+            f'<h2 style="margin:24px 0 10px 2px;font-size:16px;color:#0f172a;border-left:4px solid #d97706;padding-left:10px;">{cn_nums[sec_num]}、⭐ 特别关注博主今日更新（{len(watched)} 条）</h2>'
             + w_cards
         )
+        sec_num += 1
 
     online_banner = ""
     if reader_url:
@@ -1265,46 +1385,52 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
 
     cards_html: List[str] = []
     idx = 1
+    sec_num = 1
+    cn_nums = {1: "一", 2: "二", 3: "三"}
     if news:
         n_items = "".join(render_full_card(idx + i, p, "news") for i, p in enumerate(news))
         idx += len(news)
         cards_html.append(f"""
     <details class="section-group" data-section="news">
       <summary class="section-summary news">
-        <span class="section-label">一、今日 AI 最新前沿资讯（{len(news)} 条）</span>
+        <span class="section-label">{cn_nums[sec_num]}、今日 AI 最新前沿资讯（{len(news)} 条）</span>
         <span class="section-hint">点击展开今日内容 ▾</span>
       </summary>
       <div class="section-content">
         {n_items}
       </div>
     </details>""")
+        sec_num += 1
     if tutorials:
         t_items = "".join(render_full_card(idx + i, p, "tutorial") for i, p in enumerate(tutorials))
         idx += len(tutorials)
         cards_html.append(f"""
     <details class="section-group" data-section="tutorial">
       <summary class="section-summary tutorial">
-        <span class="section-label">二、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</span>
+        <span class="section-label">{cn_nums[sec_num]}、今日热门中文 AI 教程与实战干货（{len(tutorials)} 条）</span>
         <span class="section-hint">点击展开今日内容 ▾</span>
       </summary>
       <div class="section-content">
         {t_items}
       </div>
     </details>""")
+        sec_num += 1
     if watched:
         w_items = "".join(render_full_card(idx + i, p, "watched") for i, p in enumerate(watched))
         idx += len(watched)
         cards_html.append(f"""
     <details class="section-group" data-section="watched">
       <summary class="section-summary watched">
-        <span class="section-label">三、⭐ 特别关注博主今日更新（{len(watched)} 条）</span>
+        <span class="section-label">{cn_nums[sec_num]}、⭐ 特别关注博主今日更新（{len(watched)} 条）</span>
         <span class="section-hint">点击展开今日内容 ▾</span>
       </summary>
       <div class="section-content">
         {w_items}
       </div>
     </details>""")
+        sec_num += 1
 
+    tutorial_filter_btn = f'<button class="btn" data-filter="tutorial">教程干货 ({len(tutorials)})</button>' if tutorials else ""
     watched_filter_btn = f'<button class="btn" data-filter="watched">关注博主 ({len(watched)})</button>' if watched else ""
 
     return f"""<!DOCTYPE html>
@@ -1453,7 +1579,7 @@ def build_attachment_reader_html(posts: List[Post], date_str: str) -> str:
       <input id="searchBox" type="search" placeholder="搜索标题或正文关键词...">
       <button class="btn active" data-filter="all">全部 ({len(posts)})</button>
       <button class="btn" data-filter="news">前沿资讯 ({len(news)})</button>
-      <button class="btn" data-filter="tutorial">教程干货 ({len(tutorials)})</button>
+      {tutorial_filter_btn}
       {watched_filter_btn}
       <button class="btn active" id="singleModeBtn" title="开启后点开新文章会自动收起上一篇">📌 单篇模式</button>
       <button class="btn" id="expandAll">全部展开</button>
@@ -1919,13 +2045,15 @@ def mirror_media_to_site(posts: List[Post], site_dir: str, date_str: str) -> Non
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="每日 X 热门 AI 教程与前沿资讯邮件推送")
-    parser.add_argument("--tutorials", type=int, default=15, help="AI 教程/干货条数，默认 15")
-    parser.add_argument("--news", type=int, default=10, help="AI 前沿资讯条数，默认 10")
+    parser = argparse.ArgumentParser(description="每日 X 热门 AI 前沿资讯与关注博主邮件推送")
+    parser.add_argument("--tutorials", type=int, default=0, help="AI 教程/干货条数，默认 0（已取消）")
+    parser.add_argument("--news", type=int, default=15, help="AI 前沿资讯条数，默认 15")
     parser.add_argument("--watch", type=str, default="", help="逗号分隔的特别关注 X 博主 @handle")
     parser.add_argument("--limit", type=int, default=0, help="兼容旧参数：若指定则按总数抓取")
     parser.add_argument("--site-dir", type=str, default="", help="输出 GitHub Pages 静态网页目录（如 site）")
     parser.add_argument("--site-url", type=str, default="", help="GitHub Pages 在线访问根 URL")
+    parser.add_argument("--sent-ids-url", type=str, default="", help="历史已推送推文 ID JSON URL（跨天去重）")
+    parser.add_argument("--sent-ids-out", type=str, default="", help="保存更新后的 sent_ids.json 路径")
     parser.add_argument("--payload-out", type=str, default="", help="将待发邮件内容写入 JSON 文件，供 Pages 发布后再发送")
     parser.add_argument("--send-payload", type=str, default="", help="直接从 JSON 文件发送已生成的邮件")
     parser.add_argument("--no-email", action="store_true", help="仅生成页面/payload，暂不发邮件")
@@ -1979,14 +2107,16 @@ def main() -> int:
             ]
         elif os.getenv("X_BEARER_TOKEN", "").strip():
             posts = fetch_via_x_api(os.environ["X_BEARER_TOKEN"].strip(), limit=total_limit)
-        elif os.getenv("TAVILY_API_KEY", "").strip():
+        elif os.getenv("TAVILY_API_KEY", "").strip() or os.getenv("WATCH_ACCOUNTS", "").strip():
             watch_raw = args.watch.strip() or os.getenv("WATCH_ACCOUNTS", "").strip()
             watch_handles = [h.strip() for h in re.split(r"[,，\s]+", watch_raw) if h.strip()] if watch_raw else []
+            already_sent = load_sent_ids(args.sent_ids_url.strip())
             posts = fetch_via_tavily(
-                os.environ["TAVILY_API_KEY"].strip(),
+                os.getenv("TAVILY_API_KEY", "").strip(),
                 tutorial_limit=tutorial_limit,
                 news_limit=news_limit,
                 watch_handles=watch_handles,
+                already_sent_ids=already_sent,
             )
         elif os.getenv("X_AUTH_TOKEN", "").strip() and os.getenv("X_CT0", "").strip():
             posts = fetch_via_playwright(
@@ -2028,6 +2158,10 @@ def main() -> int:
             with open(os.path.join(args.site_dir, f"{date_str}.html"), "w", encoding="utf-8") as f:
                 f.write(reader_html)
             print(f"[INFO] 已生成在线阅读页：{args.site_dir}/index.html 与 {args.site_dir}/{date_str}.html")
+
+        if args.sent_ids_out and not args.demo:
+            new_ids = [extract_tweet_id(p.url) for p in posts if extract_tweet_id(p.url)]
+            save_sent_ids(args.sent_ids_url.strip(), args.sent_ids_out.strip(), date_str, new_ids)
 
         if args.payload_out:
             with open(args.payload_out, "w", encoding="utf-8") as f:
