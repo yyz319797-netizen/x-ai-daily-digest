@@ -77,7 +77,7 @@ jobs:
             playwright install-deps chromium
           fi
 
-      - name: Fetch 15 AI tutorials + 10 frontier news & build online reader
+      - name: Fetch 15 AI frontier news + watched bloggers & build online reader
         if: steps.guard.outputs.skip != 'true'
         env:
           X_AUTH_TOKEN: ${{ secrets.X_AUTH_TOKEN }}
@@ -95,7 +95,7 @@ jobs:
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
         run: |
           SITE_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
-          python main.py --tutorials 15 --news 10 --site-dir site --site-url "$SITE_URL" --payload-out /tmp/digest_payload.json --no-email
+          python main.py --tutorials 0 --news 15 --site-dir site --site-url "$SITE_URL" --sent-ids-url "$SITE_URL/sent_ids.json" --sent-ids-out site/sent_ids.json --payload-out /tmp/digest_payload.json --no-email
 
       - name: Update historical dates.json archive index
         if: steps.guard.outputs.skip != 'true'
