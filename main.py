@@ -777,7 +777,8 @@ def _fetch_tavily_category(
         discover("week")
 
     # 严格只保留 48 小时内（今天或昨天）的帖子，绝不用老帖凑数导致每天重复！
-    fresh_posts: List[Post] = []
+    fresh_zh: List[Post] = []
+    fresh_en: List[Post] = []
     for url in candidate_urls:
         fx = fetch_full_tweet_via_fxtwitter(url)
         if not fx:
@@ -786,13 +787,13 @@ def _fetch_tavily_category(
         if created_ts == 0 or created_ts < cutoff_ts:
             continue
         text = clean_tweet_text(fx.get("text") or "")
-        if not text:
+        if not text or len(text) < 25:
             continue
-        if not has_enough_chinese(text, min_chars=min_chinese_chars):
-            continue
-        if require_major_model and not is_major_model_news(f"{fx.get('title', '')} {text}"):
+        raw_title = (fx.get("title") or "").strip()
+        if require_major_model and not is_major_model_news(f"{raw_title} {text}"):
             continue
 
+        is_zh = has_enough_chinese(text, min_chars=min_chinese_chars)
         p = Post(
             author_name=fx.get("author_name") or fx.get("handle") or "X 用户",
             handle=fx.get("handle") or "",
@@ -805,7 +806,7 @@ def _fetch_tavily_category(
             bookmarks=fx.get("bookmarks", 0),
             views=fx.get("views", 0),
             category=category_label,
-            title=fx.get("title") or "",
+            title=raw_title,
             avatar_url=fx.get("avatar_url") or "",
             cover_image=fx.get("cover_image") or "",
             images=fx.get("images") or [],
@@ -816,16 +817,32 @@ def _fetch_tavily_category(
             quote_text=fx.get("quote_text") or "",
         )
         p.title = make_clean_title(p)
-        fresh_posts.append(p)
+        if is_zh:
+            fresh_zh.append(p)
+        else:
+            fresh_en.append(p)
 
-    # 按综合热度（点赞/转发/收藏/浏览量）降序排序，严格只选今昨两天的高热新帖
-    fresh_posts.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
-    selected = fresh_posts[:limit]
+    # 优先选 48 小时内中文高热新帖；不足 limit 时用 48 小时内外文高热新帖自动译为中文补足
+    fresh_zh.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
+    fresh_en.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
+    selected = fresh_zh[:limit]
+    if len(selected) < limit and fresh_en:
+        need = limit - len(selected)
+        for p in fresh_en[:need]:
+            zh_text = translate_to_chinese(p.text)
+            if zh_text and has_enough_chinese(zh_text, min_chars=5):
+                p.text = zh_text + "\n\n（注：原帖为外文，已自动翻译为中文）"
+                if needs_chinese_translation(p.title):
+                    p.title = f"[译] {translate_to_chinese(p.title)}"
+                else:
+                    p.title = f"[译] {make_clean_title(p)}"
+            selected.append(p)
 
+    selected.sort(key=lambda p: (p.score, p.likes, p.views), reverse=True)
     avg_len = int(sum(len(p.text) for p in selected) / max(len(selected), 1))
     print(
-        f"[INFO] [{category_label}] 候选 {len(candidate_urls)} 条 -> 48小时内全新合格 {len(fresh_posts)} 条 -> 选出 {len(selected)} 条"
-        f"（严格今昨两天高热中文帖，平均字数 {avg_len}）"
+        f"[INFO] [{category_label}] 候选 {len(candidate_urls)} 条 -> 48小时内中文 {len(fresh_zh)} 条 / 外文 {len(fresh_en)} 条 -> 选出 {len(selected)} 条"
+        f"（严格今昨两天高热帖，平均字数 {avg_len}）"
     )
     for i, p in enumerate(selected, 1):
         print(f"[AUDIT] {category_label} #{i}: {p.title} | {p.created_at} | {len(p.text)}字 | 👍{p.likes} 👀{p.views}")
@@ -1026,11 +1043,12 @@ def fetch_via_tavily(
 ) -> List[Post]:
     print(f"[INFO] 正在检索今昨两天（48小时内）高热内容：{news_limit} 条 AI 前沿资讯 + 特别关注博主 Top 2（已取消教程板块）...")
     news_queries = [
-        "Claude Anthropic Gemini Google AI 发布 更新 新模型 新功能",
-        "ChatGPT OpenAI GPT DeepSeek Qwen 大模型 发布 开源 突破",
-        "Grok xAI Kimi MiniMax AI 大模型 重磅 发布 官宣 最新",
-        "AI 行业 重磅 新闻 大模型 算力 Agent 发布 爆料",
-        "人工智能 前沿 论文 新模型 开源 测评 刚发布",
+        "Claude Anthropic 发布 更新 新模型",
+        "Gemini Google AI 发布 更新 新模型",
+        "OpenAI ChatGPT GPT 发布 更新 新模型",
+        "DeepSeek Qwen Kimi 大模型 发布 开源",
+        "Grok xAI AI 模型 发布 最新",
+        "AI 大模型 今日 资讯 重磅 发布",
     ]
     tutorial_queries = [
         "AI 教程 保姆级 手把手 实战 工作流",
