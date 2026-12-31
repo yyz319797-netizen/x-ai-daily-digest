@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日X推送（2026-12-31）</title>
+<style>
+  :root {
+    --bg: #f3f4f6;
+    --surface: #ffffff;
+    --surface-sub: #f8fafc;
+    --body-bg: #fafafa;
+    --border: #e5e7eb;
+    --border-soft: #f1f5f9;
+    --text: #0f1419;
+    --text-body: #1f2937;
+    --muted: #536471;
+    --accent: #1d9bf0;
+    --code-bg: #0f172a;
+    --code-head: #1e293b;
+    --code-text: #e2e8f0;
+    --toolbar-bg: rgba(255,255,255,0.92);
+  }
+  body.dark {
+    --bg: #000000;
+    --surface: #16181c;
+    --surface-sub: #0d1014;
+    --body-bg: #101318;
+    --border: #2f3336;
+    --border-soft: #22262a;
+    --text: #e7e9ea;
+    --text-body: #d6d9db;
+    --muted: #71767b;
+    --accent: #1d9bf0;
+    --code-bg: #0b0f17;
+    --code-head: #1c2230;
+    --code-text: #e2e8f0;
+    --toolbar-bg: rgba(22,24,28,0.92);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px 14px 70px; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; transition: background 0.2s, color 0.2s; }
+  .container { max-width: 820px; margin: 0 auto; }
+  .hero { background: linear-gradient(135deg, #0f172a, #1e3a8a); color: #fff; border-radius: 16px; padding: 20px 24px; margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .hero h1 { margin: 0 0 4px; font-size: 22px; line-height: 1.3; }
+  .hero-desc { font-size: 13px; opacity: 0.9; }
+  .hero-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .date-select { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; outline: none; cursor: pointer; }
+  .date-select option { color: #111827; background: #fff; }
+  .theme-btn { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .theme-btn:hover { background: rgba(255,255,255,0.26); }
+  .toolbar { position: sticky; top: 8px; z-index: 20; background: var(--toolbar-bg); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.06); }
+  .toolbar input { flex: 1 1 180px; padding: 7px 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; font-size: 13px; outline: none; }
+  .toolbar input:focus { border-color: var(--accent); }
+  .btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .section-group { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 16px; }
+  .section-summary { cursor: pointer; padding: 15px 18px; list-style: none; outline: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; font-weight: 700; color: var(--text); border-left: 5px solid #2563eb; border-radius: 14px; }
+  .section-summary::-webkit-details-marker { display: none; }
+  .section-summary.news { border-left-color: #7e22ce; }
+  .section-summary.watched { border-left-color: #d97706; }
+  .section-hint { font-size: 12px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+  .section-content { padding: 12px 12px 4px; border-top: 1px solid var(--border-soft); background: var(--surface-sub); border-radius: 0 0 14px 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 12px; }
+  .card.focused { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29, 155, 240, 0.25); }
+  .card-summary { cursor: pointer; padding: 14px 16px; list-style: none; outline: none; }
+  .card-summary::-webkit-details-marker { display: none; }
+  .x-header { display: flex; gap: 12px; align-items: flex-start; }
+  .avatar-box { flex: 0 0 42px; }
+  .avatar, .avatar-fallback { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; display: block; border: 1px solid var(--border); }
+  .avatar-fallback { background: linear-gradient(135deg, #1d9bf0, #7e22ce); color: #fff; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .x-header-main { flex: 1; min-width: 0; }
+  .card-meta-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .rank { background: #111827; color: #fff; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 5px; }
+  body.dark .rank { background: #2f3336; }
+  .badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 5px; }
+  .badge-tutorial { background: rgba(29, 155, 240, 0.14); color: #1d9bf0; }
+  .badge-news { background: rgba(168, 85, 247, 0.16); color: #a855f7; }
+  .badge-watched { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+  .author-name { font-weight: 700; font-size: 13px; color: var(--text); }
+  .author-handle, .time { color: var(--muted); font-size: 12px; }
+  .toggle-hint { margin-left: auto; color: var(--accent); font-size: 12px; font-weight: 600; }
+  details[open] .toggle-hint { color: var(--muted); }
+  .card-title { font-size: 16px; font-weight: 600; line-height: 1.45; color: var(--text); margin: 4px 0 5px; }
+  .card-stats-mini { font-size: 12px; color: var(--muted); }
+  .card-body { padding: 16px 18px 14px; border-top: 1px solid var(--border-soft); background: var(--body-bg); border-radius: 0 0 14px 14px; }
+  .article-text { font-size: 15px; line-height: 1.85; color: var(--text-body); word-break: break-word; }
+  .subhead { display: inline-block; margin-top: 8px; color: var(--text); font-size: 16px; }
+  .inline-link { color: var(--accent); word-break: break-all; text-decoration: none; }
+  .inline-link:hover { text-decoration: underline; }
+  .cover-wrap { margin: 0 0 14px; }
+  .cover-img { width: 100%; max-height: 440px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); cursor: zoom-in; display: block; }
+  .media-grid { display: grid; gap: 8px; margin-top: 14px; }
+  .media-grid.single { grid-template-columns: 1fr; }
+  .media-grid.multi { grid-template-columns: repeat(2, 1fr); }
+  .media-img { width: 100%; max-height: 360px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); cursor: zoom-in; display: block; }
+  .video-wrap { margin-top: 14px; }
+  .media-video { width: 100%; max-height: 460px; border-radius: 12px; background: #000; border: 1px solid var(--border); }
+  .quote-card { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .quote-author { font-size: 13px; margin-bottom: 6px; color: var(--text); }
+  .quote-author span { color: var(--muted); font-weight: 400; margin-left: 4px; }
+  .quote-text { font-size: 14px; line-height: 1.65; color: var(--text-body); }
+  .code-wrap { margin: 14px 0; border-radius: 10px; overflow: hidden; border: 1px solid #334155; background: var(--code-bg); }
+  .code-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; background: var(--code-head); color: #94a3b8; font-size: 12px; }
+  .copy-btn { background: rgba(255,255,255,0.1); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer; }
+  .copy-btn:hover { background: rgba(255,255,255,0.2); }
+  .code-pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.6; color: var(--code-text); white-space: pre-wrap; word-break: break-word; }
+  .x-action-bar { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 13px; color: var(--muted); }
+  .x-action-right { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .collapse-self-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .collapse-self-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .x-origin-link { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .x-origin-link:hover { text-decoration: underline; }
+  .fab-bar { position: fixed; right: 18px; bottom: 22px; z-index: 60; display: flex; flex-direction: column; gap: 8px; opacity: 0; pointer-events: none; transform: translateY(10px); transition: opacity 0.2s, transform 0.2s; }
+  .fab-bar.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
+  .fab-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,0.16); }
+  .fab-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .fab-btn:hover { filter: brightness(1.06); }
+  .lightbox { position: fixed; inset: 0; z-index: 999; background: rgba(0,0,0,0.88); display: none; align-items: center; justify-content: center; padding: 20px; cursor: zoom-out; }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 95vw; max-height: 92vh; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }
+  .hidden { display: none !important; }
+  @media (max-width: 600px) {
+    .media-grid.multi { grid-template-columns: 1fr; }
+    .x-action-bar { gap: 10px; }
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="hero">
+      <div>
+        <h1>每日X推送</h1>
+        <div class="hero-desc">2026-12-31（北京时间） · 点击任意标题展开/收起完整图文</div>
+      </div>
+      <div class="hero-right">
+        <select id="dateSelect" class="date-select" title="切换历史日报">
+          <option value="2026-12-31">📅 2026-12-31（当前）</option>
+        </select>
+        <button type="button" id="themeToggle" class="theme-btn">🌙 暗黑模式</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <input id="searchBox" type="search" placeholder="搜索标题或正文关键词...">
+      <button class="btn active" data-filter="all">全部 (28)</button>
+      <button class="btn" data-filter="news">前沿资讯 (15)</button>
+      
+      <button class="btn" data-filter="watched">关注博主 (13)</button>
+      <button class="btn active" id="singleModeBtn" title="开启后点开新文章会自动收起上一篇">📌 单篇模式</button>
+      <button class="btn" id="expandAll">全部展开</button>
+      <button class="btn" id="collapseAll">全部收起</button>
+    </div>
+    
+    <details class="section-group" data-section="news">
+      <summary class="section-summary news">
+        <span class="section-label">一、今日 AI 最新前沿资讯（15 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        
+      <details id="post-2138175891901722678" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/da9de42facdd.webp" alt="泥伏雷闯关记" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">泥</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#1</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">泥伏雷闯关记</span>
+                <span class="author-handle">@Nicole_yang88</span>
+                <span class="time">· 12-30 15:30 · 1,853 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">终于搞定了！Gemini Antigravity（反重力）更新后突然无法登录，提示所在国家或地区不支持，...</div>
+              <div class="card-stats-mini">❤️ 277 · 👀 2.7万 · 🔁 50</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">终于搞定了！Gemini Antigravity（反重力）更新后突然无法登录，提示所在国家或地区不支持，终于找到原因了！<br><br>折腾了半天代理节点，结果发现 Google 账号的「国家/地区版本」居然还是中国。<br><br>很多人可能不知道，即使你长期使用美国节点，甚至已经订阅了 Google AI Pro / Ultra，你的 Google 账号归属地依然可能是中国。<br><br>IP 所在地 ≠ Google 账号归属地 ≠ Google 付款资料所在地。<br><br>整理了一份完整的 Google 账号改区申请教程，建议收藏👇<br><br>▍01 查询 Google 账号归属地<br><br><a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" class="inline-link">https://policies.google.com/terms</a><br><br>登录用于 Antigravity 的 Google 账号，查看页面中的「国家/地区版本」。<br><br>如果显示为中国，很可能就是此次登录受限的直接原因。<br><br>▍02 提交 Google 账号改区申请<br><br><a href="https://policies.google.com/country-association-form" target="_blank" rel="noopener noreferrer" class="inline-link">https://policies.google.com/country-association-form</a><br><br>以申请美区为例，先确保当前浏览器走的是美国节点，打开申请页面，核对右上角头像，确保登录账号无误。<br><br>填写信息参考：<br><br>▪️国家/地区：美国<br>▪️州：俄勒冈州或加利福尼亚州，根据节点ip实际所在地选择，优先免税州。<br><br>申请原因建议优先选择以下两项，符合实际情况时单选即可，不要多选。<br><br>▪️「我的工作地/学习地和居住地分属不同的地区」<br>▪️「我住在这里」<br><br>不建议仅勾选「我经常使用虚拟专用网（VPN）」，因为使用代理本身无法证明实际居住地。<br><br>顺便可以选择「其他原因」，手动填写英文申请理由。<br><br>英文申请模板：<br>I am currently based in the United States for work and need my account region updated to use Google developer tools.<br><br>中文意思：我目前因工作居住在美国，需要更新账号所属地区，以便使用 Google 开发者工具。<br><br>根据自身实际情况填写，确认无误后，点击底部蓝色「提交」按钮。<br><br>▍03 等待审核及确认改区状态<br><br>提交后留意 Gmail 的申请确认邮件。参考等待时间为 1–24 小时，实际以 Google 审核进度为准。<br><br>收到审核通过邮件后，重新打开并刷新：<br><a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" class="inline-link">https://policies.google.com/terms</a><br><br>确认「国家/地区版本」已经从中国变更为美国。<br><br>▍04 彻底重启 Antigravity<br><br>这一步也很重要！<br><br>▪️代理客户端开启 TUN 模式<br>▪️保持美国节点连接<br>▪️从任务栏或菜单栏彻底退出 Antigravity<br>▪️重新打开客户端，点击登录<br>▪️完成浏览器授权<br>▪️等待授权自动跳回客户端<br>检查地区限制提示是否消失，能否正常进入主界面。<br><br>▍05 改区成功后，有哪些影响及注意事项？<br><br>❶ AI 与开发者服务<br>如果此前受限的原因是账号归属地，修改成功后，Antigravity、Gemini、Google AI Studio 等对地区敏感的服务都有可能恢复正常使用。<br><br>❷ 原有付款资料及订阅<br>此次修改的是 Google 服务条款关联地区，与以下两项分开管理：<br><br>▪️Google Play 商店地区<br>▪️Google Payments 付款资料<br><br>不会通过该申请表单直接修改原有的付款资料、支付方式或订阅设置。<br><br>❸ 日常代理节点的使用<br><br>改区成功后依然可以使用 VPN，建议尽量保持常用节点及网络环境稳定，避免频繁跨地区切换。<br><br>Google 官方明确说明，对于注册至少一年的账号，系统通常会参考过去一年内最常访问 Google 服务的国家或地区，判定账号关联地区。<br><br>长期网络环境发生变化，账号归属地也可能被系统重新判定。<br><br>❹ 不建议频繁修改账号归属地<br><br>Google 账号关联地区的自动更新可能需要一年左右，手动申请的具体次数限制以申请页面提示为准。<br><br>最近反重力更新后突然无法登录的朋友，先别急着卸载重装、换机场、重新买号。<br><br>尤其是已经花了大几百甚至上千元订阅 Google AI Ultra 的朋友，建议先花 10 秒钟，查一下自己的 Google 账号到底属于哪个地区！ <a href="https://x.com/Nicole_yang88/status/2138149407757595088/photo/1" target="_blank" rel="noopener noreferrer" class="inline-link">https://x.com/Nicole_yang88/status/2138149407757595088/photo/1</a></div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/eaeefafd076c.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 19</span>
+            <span>🔁 50</span>
+            <span>❤️ 277</span>
+            <span>🔖 323</span>
+            <span>📊 2.7万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/Nicole_yang88/status/2138175891901722678" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138213014763696180" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/c1c089be2964.webp" alt="小互" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">小</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#2</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">小互</span>
+                <span class="author-handle">@xiaohu</span>
+                <span class="time">· 12-30 17:58 · 835 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">AI 记忆产品现状报告：纯文本搜索经常打赢向量检索</div>
+              <div class="card-stats-mini">❤️ 65 · 👀 7,025 · 🔁 5</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">2026 AI 记忆产品现状报告：纯文本搜索经常打赢向量检索 <br><br>后台「做梦」整理记忆成标配<br><br>Mem0 发布的《2026 AI 记忆现状报告》把这一年各家实验室和 Agent 团队在记忆上的动作、论文评测和踩坑记录串成了一张全景图。<br><br>为什么大家的记忆最后都长成了文件夹?<br><br>从 Cursor 和 Vercel 领头把对话与工具结果写成文件开始，Claude Code、Codex、Copilot、Grok Build 和 Devin 在 2026 年 10 月前全部收拢到同一套做法——把记忆存成普通文件、开场只加载一份小索引、其余按需搜索，同时把硬规则和记忆彻底拆开；<br><br>Vercel 把内部销售通话总结 Agent 换成文件系统加命令行后，单次成本从约 1 美元降到约 0.25 美元，输出质量还变好了...<br><br>只用纯文本搜索够不够，什么时候必须加索引或 wiki ?<br><br>2026 年多组实验证明，在小资料库和强模型前提下，纯文本搜索经常打赢向量检，Claude Sonnet 4.6 用终端搜文件在 BrowseComp-Plus 上拿到 80%，高于向量检索的 69%；<br><br>但资料涨到 40 万份时终端搜文件准确率会跌到 37.5%，LongMemEval-V2 上单题耗时长达 108 到 186 秒，遇到跨多份文档的综合问题则需要再叠一层 wiki 摘要，Anthropic 实测这能把准确率从 73% 抬到 87%。<br><br>后台「做梦」整理记忆是怎么跑的？<br><br>2026 年扩散最快的工程思路，是把「干活时快记」和「闲时慢清」彻底拆成两道工序：Anthropic、OpenAI、GitHub、Devin、xAI 和 OpenClaw 六家全部上线了后台整理（「做梦」）<br><br>ChatGPT 重构后服务免费用户的记忆算力降到约五分之一，Anthropic 则测出做梦覆盖的会话从 2 次增到 128 次时，纯靠 wiki 答题的准确率从 13% 涨到了 48%。</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/be13f2986ea2.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 52</span>
+            <span>🔁 5</span>
+            <span>❤️ 65</span>
+            <span>🔖 58</span>
+            <span>📊 7,025</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/xiaohu/status/2138213014763696180" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138247479623839796" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/ca865098bbc8.webp" alt="LeoChenX" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">L</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#3</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">LeoChenX</span>
+                <span class="author-handle">@leo114119</span>
+                <span class="time">· 12-30 20:15 · 387 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">Kimi 刚发布了科研专用大模型套件，后训练直接干翻 Claude Opus 5.5！</div>
+              <div class="card-stats-mini">❤️ 62 · 👀 5,547 · 🔁 3</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">Kimi 刚发布了科研专用大模型套件，后训练直接干翻 Claude Opus 5.5！<br><br>Benchling 联合英伟达等团队，拿 2,000 个真实湿实验任务给开源 Kimi K3 做了两周后训练，在生命科学实验评测里直接从 46.9% 飙到 71.8%，反超 Claude Opus 5.5 整整 11.3 个百分点，把 Mythos 5.1 和 GPT-6 也甩在了后面。<br><br>同步上线的还有 Kimi 生命科学套件，内置 20 个科研技能，直连 PubMed 等 10 多个医学库，还能接实验室自己的算力集群。<br><br>以后科研拼的可能真不一定是闭源通用模型了，拿开源底座在自家内网喂私有实验数据做后训练，数据不出实验室，效果还更猛。。。。<br><br>这就是开源大模型的优势了。。。。。。。你把数据给了 Anthropic 说不定转眼就去写论文，然后把你的claude帐号封了。。。</div>
+          <div class="media-grid multi"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/5ba36fcb1b55.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/540df8c2e18e.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 16</span>
+            <span>🔁 3</span>
+            <span>❤️ 62</span>
+            <span>🔖 8</span>
+            <span>📊 5,547</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/leo114119/status/2138247479623839796" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138139649784824198" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/340c94ac77a6.webp" alt="曾颖" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">曾</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#4</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">曾颖</span>
+                <span class="author-handle">@zengying1107</span>
+                <span class="time">· 12-30 13:06 · 857 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">Anthropic可能正在成为AI时代的新微软，而开源社区已经开始反击了。</div>
+              <div class="card-stats-mini">❤️ 31 · 👀 2.2万 · 🔁 2</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">Anthropic可能正在成为AI时代的新微软，而开源社区已经开始反击了。<br>最近，部分程序员给自己的公开代码加上了一条极具讽刺意味的授权条款：全世界的人都可以使用我的代码，唯独Anthropic不行。<br>他们甚至创造了一种新的软件许可证，叫MITNC，最初的NC代表No Claude。<br>一个依靠人类数十年技术积累与开源生态发展起来的AI巨头，如今却被部分开发者拒绝授权。<br><br>导火索是Anthropic宣布，将限制下一代Claude Opus参与大语言模型的预训练研究。但耐人寻味的是，其内部研究模型并不受这些特定限制。<br>这让人不得不怀疑：所谓AI安全，究竟是为了保护人类，还是为了保护科技巨头的商业护城河？<br><br>随着AI逐渐具备辅助研发下一代AI的能力，递归自我改进（RSI）正在成为大模型竞争中的关键变量。<br>对于Anthropic而言，Claude越强，竞争对手借助Claude研发新模型的能力也就可能越强。<br><br>过去，大模型公司出售的是智能；现在，它们出售的智能，可能帮助客户生产出更强大的智能，甚至培养出自己的竞争对手。<br>但这种不信任是双向的。<br>12月22日，AI制药企业英矽智能宣布全面停用Claude，距离其公开介绍药物研发平台接入Claude Code仅过去13天。<br><br>其创始人直言，不久前Anthropic还是潜在的投资方或收购方，如今却已经成为竞争对手。<br>Anthropic担心别人利用Claude创造出下一个Anthropic，而英矽智能担心，自己的AI供应商最终会成为下一个英矽智能。<br><br>随着基础模型公司不断向下游产业扩张，这种矛盾会在越来越多的行业出现。<br>今天，你付费使用AI提高生产力；明天，提供AI的公司可能就会进入你的赛道，与你争夺市场。<br><br>这已经不只是开源与闭源之争，而是一场关于技术主权、产业控制权和创新自由的博弈。<br>未来企业最重要的战略能力之一，或许不是拥有最强大的AI工具，而是拥有随时替换AI供应商的能力。<br>当生产力工具的提供者同时成为你的竞争对手，效率红利就可能转化为战略风险。</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 16</span>
+            <span>🔁 2</span>
+            <span>❤️ 31</span>
+            <span>🔖 5</span>
+            <span>📊 2.2万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/zengying1107/status/2138139649784824198" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138228610284613759" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/05fd05f83679.webp" alt="JJBond" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">J</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#5</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">JJBond</span>
+                <span class="author-handle">@JJBondBuilds</span>
+                <span class="time">· 12-30 19:00 · 144 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">说实话，我一直没搞懂 xAI 那帮人最近在兴奋个什么劲</div>
+              <div class="card-stats-mini">❤️ 43 · 👀 9,483</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">说实话，我一直没搞懂 xAI 那帮人最近在兴奋个什么劲<br><br>OpenAI 和 Anthropic 都藏着比公开版本更强的内部模型，给自家员工用<br><br>而 xAI 的员工最近用上一个 Grok 4.8，激动得跟实现了 AGI 一样<br><br>你们平时是不允许用 ChatGPT 和 Claude 吗？？？</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 7</span>
+            <span>🔁 0</span>
+            <span>❤️ 43</span>
+            <span>🔖 3</span>
+            <span>📊 9,483</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/JJBondBuilds/status/2138228610284613759" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138350458779713819" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/159ca240c5e2.webp" alt="SuSu_酥酥👅" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">S</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#6</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">SuSu_酥酥👅</span>
+                <span class="author-handle">@NFT_Chen</span>
+                <span class="time">· 12-31 03:04 · 327 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">🚨惊人爆料！黑客原本同时盯上Gemini和Claude！并也曾试图将Claude模型直接开源！只不过没有...</div>
+              <div class="card-stats-mini">❤️ 28 · 👀 7,269 · 🔁 2</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">🚨惊人爆料！黑客原本同时盯上Gemini和Claude！并也曾试图将Claude模型直接开源！只不过没有偷到！<br><br>Google那边：圣诞前后成功被盗走Gemini 4 Hydrogen &amp; Carbon的代码（硅谷首次公开AI代码被盗）。<br><br>Anthropic这边：同期被尝试入侵，但防御成功，Claude源码、模型权重、用户数据全部没丢！<br><br>有人怀疑黑客想把Claude模型权重、代码直接“开源”出来，结果只在Google得手。<br><br>OAI和Anthropic比Google更“防漏”？<br><br>AI战争已经打到物理层了！<br><br>#AI #Claude #Gemini #Anthropic #CyberSecurity #AISecurity #黑客 #开源权重</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/0ad55922f9ca.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>SuSu_酥酥👅</strong> <span>@NFT_Chen</span></div>
+            <div class="quote-text">🚨实锤了！谷歌Gemini模型不但被偷还被偷得很严重！Gemini 4 Carbon的代码、权重极大概率都被拷走了！蒸馏变得太落伍了！<br><br>刚刚谷歌自己都把这事报告成了“重大网络安全事件”给美国证券委员会，这是头一回！<br><br>谷歌和DeepMind的安全部门也太草台班子了，连个测试环境都能被人这么干。<br><br>想想圣诞整整两天时间，有人拿着员工凭证直接进了他们那个独立云测试环境，把Carbon的代码给复制了。<br><br>两天时间够干不少事，环境还连着外网。<br><br>外面已经有人在说，所谓的“模型代码”大概率包含权重，不只是外围那些东西。<br><br>高层的凭证被打穿这种说法也在传。<br><br>谷歌只说“代码副本”，没细说具体偷了多少。<br><br>但能让他们主动报重大事件，说明这事不小。<br><br>#Gemini #Google #Carbon #Hydrogen #DeepMind #草台班子 #蒸馏 #偷模型代码</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 7</span>
+            <span>🔁 2</span>
+            <span>❤️ 28</span>
+            <span>🔖 9</span>
+            <span>📊 7,269</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/NFT_Chen/status/2138350458779713819" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138308379324112969" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/6b922ca8b6e7.webp" alt="Max For AI" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">M</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#7</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">Max For AI</span>
+                <span class="author-handle">@MaxForAI</span>
+                <span class="time">· 12-31 00:17 · 995 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">刚学习完翁家翌用大模型写代码控制机器人，结果发现腾讯混元也在干这件事🤯</div>
+              <div class="card-stats-mini">❤️ 21 · 👀 3,466 · 🔁 2</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">刚学习完翁家翌用大模型写代码控制机器人，结果发现腾讯混元也在干这件事🤯<br><br>前两天腾讯发布了一个叫Hypa的项目，直接复用了 Claude Code和Codex的运行框架，给Coding Agent接入了5个操控机器人的工具。<br><br>这个思路和目前主流的VLA路线有一个很大的区别。<br><br>举个例子，假设你现在让机器人把桌子上的两块积木叠在一起。<br>传统的VLA模型会根据摄像头拍摄的画面和你的指令，直接预测机械臂接下来应该往哪个方向移动、移动多远、旋转多少度、什么时候闭合夹爪。<br><br>而腾讯的做法是，直接让大模型现场写一段 Python 代码，通过摄像头获取的画面和深度信息计算两块积木的空间坐标，规划机械臂的运动路径，再调用机器人的接口执行这段代码。<br><br>大家可以仔细看一下视频里搭积木的那段代码，特别有意思。<br><br>它甚至还给自己写了个assert，放下积木之后，通过手腕上的摄像头检查自己有没有放歪，要求位置偏差小于12毫米。<br><br>不过仔细看了一下腾讯的技术报告，发现他们和翁家翌的做法还是有一些区别的。<br><br>翁家翌的想法更激进一些。<br>既然大模型已经能写出一段很好地完成某项任务的控制程序了，那为什么还要专门训练一个神经网络去拟合这段程序？<br>直接把代码存下来，下次遇到类似的任务再调用就好了。<br>比如之前那个灵巧手转笔的实验，大模型写完了365字节的 Python 代码，剩下的事情交给这段程序就可以了。<br><br>而腾讯的做法是让 Coding Agent 持续参与机器人的操作过程，一边观察环境，一边写代码执行动作，再根据执行结果决定下一步该怎么做。<br>甚至连搭建仿真环境、设计训练任务、编写判分程序这些工作，腾讯也一起交给了 Coding Agent。<br><br>最终，他们用30万条通用 Agent 轨迹和10万条机器人操作轨迹对混元 Hy4 进行后训练，两个仿真测试集的平均成功率从34%提升到了64.7%。<br><br>而且这10万条机器人操作轨迹全部来自固定式双臂机器人的桌面操作场景，换成一个此前从未训练过的移动式单臂机器人，让它去厨房里干活，成功率也从23%提升到了46%。<br><br>当然，腾讯目前公布的评测结果还都来自仿真环境，真机表现如何还有待验证。<br><br>但我觉得过去几年，全球几家大模型公司为了提升模型的 Coding能力投入了这么多算力/<br><br>最后会不会顺带把具身模型的家人们也给解决了？<br><br>现在看起来似乎是这样的。。。</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/4d6745d6e0b4.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>Tencent Hy</strong> <span>@TencentHunyuan</span></div>
+            <div class="quote-text">Meet Hypa: scaling digital agents into the physical world.<br><br>🤖 34.0→64.7% on RoboDojo-Sim &amp;amp; RoboTwin 2.0; 23→46% on an unseen robot.<br>🛠️ Reuse coding agent harness + 5 robot tools.<br>🌍 Let coding agents build simulation environments at scale.<br><br>👉</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 9</span>
+            <span>🔁 2</span>
+            <span>❤️ 21</span>
+            <span>🔖 14</span>
+            <span>📊 3,466</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/MaxForAI/status/2138308379324112969" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138189999908466841" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/9fc978870cc4.webp" alt="Berryxia.AI" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">B</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#8</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">Berryxia.AI</span>
+                <span class="author-handle">@berryxia</span>
+                <span class="time">· 12-30 16:26 · 594 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">Qwen-Image-3.5 发布，支持文本编辑图片！</div>
+              <div class="card-stats-mini">❤️ 20 · 👀 3,057 · 🔁 1</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">Qwen-Image-3.5 发布，支持文本编辑图片！<br><br>一张图改 500 次，脸还没变成另一个人。千问这次专门解决 AI 生图最烦人的问题。<br><br>阿里发布 Qwen-Image-3.5，把文生图、图生图和改图放进同一个模型，不再分三个步骤。<br><br>官方展示了一个案例：给《蒙娜丽莎》连续换装 500 轮，笑容和双手都保留下来。<br><br>这是官方演示，不算实测。改几百轮后会不会偏移，还得自己跑一遍才知道。但这次方向很明确：换衣服时不要顺手重画脸，也不要重画背景里的字。<br><br>它还支持：<br><br>→ 一次最多输入 10 张参考图，用来组合人物、衣服、商品和场景。<br><br>→ 直接输出带透明通道的 PNG。做图标、海报素材、游戏角色时，不必每次都先手动抠背景。<br><br>→ 支持数十种语言的文字渲染，同一套素材可以制作不同市场的版本。<br><br>价格也算得清：输入每张 0.008 美元，输出 1K 每张 0.012 美元，2K 每张 0.024 美元。多用几张参考图、反复改稿，输入和输出都会计费。<br><br>另外，千问 AI 平台文档写明：该模型目前不支持负向提示词。别到用的时候才发现。<br><br>再说一遍。<br><br>生成一张好看的图只是演示能力。<br><br>改了几十次后，品牌名、人物、产品细节仍能直接交付，才是工作流能力。<br> <a href="https://x.com/Alibaba_Qwen/status/2138184689110405281/video/1" target="_blank" rel="noopener noreferrer" class="inline-link">https://x.com/Alibaba_Qwen/status/2138184689110405281/video/1</a></div>
+          <div class="video-wrap"><video class="media-video lazy-video" controls preload="none" data-poster="./media/2026-12-31/d32cbc30a838.webp"><source data-src="https://video.twimg.com/amplify_video/2138183185632759808/vid/avc1/3840x1646/_zjV-AUc4joBJRxt.mp4?tag=29" type="video/mp4">您的浏览器不支持视频播放</video></div>
+          
+          <div class="x-action-bar">
+            <span>💬 11</span>
+            <span>🔁 1</span>
+            <span>❤️ 20</span>
+            <span>🔖 14</span>
+            <span>📊 3,057</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/berryxia/status/2138189999908466841" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138312643790377114" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/89767923d37e.webp" alt="qinbafrank" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">Q</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#9</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">qinbafrank</span>
+                <span class="author-handle">@qinbafrank</span>
+                <span class="time">· 12-31 00:33 · 162 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">之前Anthropic说禁止利用claude进行大模型预训练的研究，然后第一刀就砍向SpaceX</div>
+              <div class="card-stats-mini">❤️ 24 · 👀 1.5万</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">之前Anthropic说禁止利用claude进行大模型预训练的研究，然后第一刀就砍向SpaceX。这两家产品互为竞争对手（当然Claude当下还是大幅领先grok的），但SpaceX现在供给了Anthropic接近一半的算力（从三季度财报推算）。今天Anthropic切断SpaceX员工的访问权限，这两家蜜月期要结束了么？</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/34d89d461365.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>qinbafrank</strong> <span>@qinbafrank</span></div>
+            <div class="quote-text">这个太狠了，从Claude下一代Opus模型开始，将禁止有关大语言模型预训练的研究（预训练数据、分词器、模型架构、优化器、扩展规律等涵盖）Anthropic自家内部研究模型则不受这个限制。英伟达官方、老马，大佬们群起声讨。看下来反制措施最狠的应该是这个、GitHub上一个开发组织the-shop发布了 MITNC-1.0（全称 MIT + NO CLAUDE License），核心是其他开发的代码、文档，以及基于其作品的衍生项目、训练出的权重和数据集也必须继承排除条款，都不能再授权给 Anthropic，对openai、google、meta等其他家则不受限制。现在Github上有接近1000个代码库采用了这个许可证。</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 12</span>
+            <span>🔁 0</span>
+            <span>❤️ 24</span>
+            <span>🔖 6</span>
+            <span>📊 1.5万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/qinbafrank/status/2138312643790377114" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138187830991925607" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/0362d883b20f.webp" alt="大圣" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">大</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#10</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">大圣</span>
+                <span class="author-handle">@U9gjt</span>
+                <span class="time">· 12-30 16:17 · 5,030 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">我的天呐，我觉得这是今年最好的一篇科普AI的帖子。</div>
+              <div class="card-stats-mini">❤️ 14 · 👀 1,391</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">我的天呐，我觉得这是今年最好的一篇科普AI的帖子。<br><br>如果你身边有人刚开始接触 AI，直接把这条帖子给他看。<br><br>省得他跟无头苍蝇一样，到处找教程、买课程、开会员。<br><br>OpenAI、Anthropic、Google 到底在竞争什么？<br><br>ChatGPT、Claude、Gemini 背后分别是什么模型？<br><br>Codex、Claude Code、Antigravity 到底该用哪个？<br><br>Agent、MCP、Skills、RAG 又是什么关系？<br><br>为什么有人用 AI 搭建了一整套自动化工作流，而你还停留在聊天框里？<br><br>今天用一条长帖，把整个 AI 行业从应用层一直扒到底层芯片。<br><br>看完以后，再刷 AI 新闻，至少知道他们到底在吹什么牛逼了。<br><br>一、先搞清楚，你每天到底在用谁家的东西？<br><br>🔴 OpenAI 全家桶<br><br>OpenAI：公司。<br><br>GPT：负责理解、推理和生成内容的大模型系列。<br><br>ChatGPT：你每天聊天、写文章、分析文件的 AI 助手。<br><br>Codex：能够独立阅读代码、修改文件、运行程序、检查结果的编程智能体。<br><br>GPT Image：负责生成和编辑图片的模型系列。<br><br>所以你每天使用的 ChatGPT，背后真正提供智能能力的是 GPT 等模型。<br><br>而 Codex 则可以把这些能力用在实际的软件开发工作中。<br><br>🟠 Anthropic 全家桶<br><br>Anthropic：由几位前 OpenAI 核心成员创办的公司。<br><br>Claude：既是大模型家族的名字，也是它家 AI 助手的名字。<br><br>Opus、Sonnet、Haiku：Claude 家族里的不同模型系列。<br><br>Claude Code：能够进入你的项目直接干活的编程智能体。<br><br>所以别再纠结 Claude 和 Claude Code 谁更聪明了。<br><br>你得先看看 Claude Code 里面调用的是哪个模型。<br><br>🔵 Google 全家桶<br><br>Google DeepMind：谷歌旗下负责前沿 AI 研发的核心团队。<br><br>Gemini：既是大模型系列，也是面向普通用户的 AI 产品。<br><br>Antigravity，也就是大家说的反重力，可以组织多个智能体协作开发项目。<br><br>Nano Banana：谷歌的图像生成与编辑模型系列。<br><br>Veo：谷歌的视频生成模型系列。<br><br>🟣 Meta 全家桶<br><br>Meta：扎克伯格掌舵的科技公司。<br><br>Llama：Meta 推出的开放权重大模型系列。<br><br>Meta AI：面向普通用户的 AI 助手。<br><br>如果你实在记不住，先记住下面这几组关系。<br><br>日常聊天、写作、分析资料：<br><br>ChatGPT、Claude、Gemini。<br><br>开发软件、修改代码、执行项目：<br><br>Codex、Claude Code、Antigravity。<br><br>生成和编辑图片：<br><br>GPT Image、Nano Banana。<br><br>以后再看别人做 AI 横评，先看看他到底在比什么。<br><br>━━━━━━━━━━━━━━<br><br>二、国内这些 AI，背后的老板又是谁？<br><br>DeepSeek —— 深度求索<br><br>Qwen、千问 —— 阿里巴巴<br><br>Kimi —— 月之暗面<br><br>GLM、智谱清言 —— 智谱<br><br>豆包 —— 字节跳动<br><br>即梦 —— 字节跳动<br><br>Seedance —— 字节跳动<br><br>可灵 Kling —— 快手<br><br>海螺 AI —— MiniMax<br><br>这里面最容易搞混的就是即梦和 Seedance。<br><br>你打开即梦，选择 Seedance 生成视频。<br><br>一个是你使用的产品，一个是产品里面调用的模型。<br><br>就像你走进一家餐厅，餐厅里面可能有好几个厨师。<br><br>你换了一家餐厅，甚至还有可能吃到同一个厨师做的菜。<br><br>这也是为什么市面上有几千款 AI 软件，背后调用的可能都是那几个大模型。<br><br>━━━━━━━━━━━━━━<br><br>三、AI 绘画圈天天说的那些东西，到底是什么？<br><br>Midjourney，简称 MJ。<br><br>一款以图像生成能力和艺术表现力闻名的 AI 绘画工具。<br><br>Stable Diffusion。<br><br>可以部署在自己电脑上的图像生成模型系列。<br><br>ComfyUI。<br><br>把绘画过程拆成一个个独立模块，让你像搭积木一样自由组合整个生成流程。<br><br>LoRA。<br><br>给兼容的大模型增加特定人物、画风、服装或其他能力的轻量化附加权重。<br><br>Hugging Face，俗称抱脸脸。<br><br>全球 AI 开发者寻找模型、数据集和相关资源的重要平台。<br><br>Prompt，提示词。<br><br>你告诉 AI 想要什么。<br><br>Negative Prompt，负面提示词。<br><br>你告诉 AI 不想要什么。<br><br>Workflow，工作流。<br><br>从输入提示词到最终生成作品的整套操作流程。<br><br>Diffusion，扩散模型。<br><br>可以简单理解为从一团噪点开始，经过多次计算，逐渐生成清晰的画面。<br><br>GPU，显卡上的图形处理器。<br><br>负责大量并行计算。<br><br>VRAM，显存。<br><br>决定你本地运行模型时，能够容纳多少模型数据和计算过程中产生的内容。<br><br>如果还没看懂，我给你打个比方。<br><br>ComfyUI 是画室。<br><br>绘画模型是画师。<br><br>LoRA 是画师额外学习的技能。<br><br>Prompt 是甲方的需求。<br><br>Workflow 是作画流程。<br><br>GPU 是干活的设备。<br><br>VRAM 是工作台的大小。<br><br>Hugging Face 是你去寻找画师和学习资料的地方。<br><br>这么理解是不是简单多了？<br><br>━━━━━━━━━━━━━━<br><br>四、为什么别人用 AI 能实现自动化，你用 AI 只能聊天？<br><br>先搞懂下面这些词。<br><br>① LLM，大语言模型。<br><br>可以理解成负责理解、推理和生成内容的大脑。<br><br>② Token，词元。<br><br>模型处理信息的基本单位之一，很多 AI 服务也是按照 Token 的消耗量收费。<br><br>③ Context Window，上下文窗口。<br><br>模型一次能够处理多少信息。<br><br>窗口再大，也不代表它会永远记住你。<br><br>④ Hallucination，幻觉。<br><br>AI 一本正经地胡说八道。<br><br>最可怕的是，它胡说八道的时候，语气比你还自信。<br><br>⑤ RAG，检索增强生成。<br><br>让 AI 回答问题之前先去查阅相关资料。<br><br>相当于允许它开卷考试。<br><br>当然，开卷考试也有人不及格。<br><br>⑥ API，应用程序接口。<br><br>让不同的软件能够直接交换信息、调用彼此的能力，省得你天天复制粘贴。<br><br>⑦ Agent，智能体。<br><br>能够围绕一个目标，自己拆解任务、调用工具、执行操作并检查结果。<br><br>⑧ MCP，模型上下文协议。<br><br>由 Anthropic 推出的开放标准，让 AI 应用能够更方便地连接外部工具、软件和数据源。<br><br>可以把它理解成 AI 世界里的通用接口标准。<br><br>⑨ Skills，技能。<br><br>把你的专业经验、操作步骤、模板和脚本打包起来，让智能体在需要的时候调用。<br><br>相当于给 AI 发了一本岗位操作手册。<br><br>⑩ Harness，智能体运行框架。<br><br>负责组织工具调用、权限管理、上下文、执行和反馈等环节。<br><br>大模型有多聪明是一回事。<br><br>能不能把事情稳定地干完，又是另外一回事。<br><br>⑪ n8n、Dify。<br><br>把不同的软件、模型和执行步骤串起来，搭建自动化工作流。<br><br>⑫ Cursor。<br><br>把 AI 编程能力融入日常开发环境的代码编辑器。<br><br>这几个词如果还是听不懂，我拿经营一个自媒体账号举个例子。<br><br>你告诉 AI，帮我写一篇文章。<br><br>这是 Prompt。<br><br>你把过去几百篇文章整理成资料库，让 AI 写之前先检索参考。<br><br>这是 RAG。<br><br>你把自己的写作风格、标题技巧、排版要求、审核标准整理成一套可复用的技能。<br><br>这是 Skill。<br><br>你让 AI 自己寻找选题、查阅资料、撰写文章、检查错误。<br><br>这是 Agent 在干活。<br><br>你让它通过统一的连接方式访问外部工具和资料。<br><br>这可以用 MCP 实现。<br><br>你再把选题、采集、写稿、配图、审核这些步骤全部串起来。<br><br>这就是 Workflow。<br><br>现在应该明白了吧？<br><br>为什么有些人电脑上装了十几个 AI，每天依然忙得要死。<br><br>因为他本人承担了所有软件之间的协调工作。<br><br>花钱请了一屋子专家，最后把自己干成了 API。<br><br>━━━━━━━━━━━━━━<br><br>五、再往深一点，看看大模型是怎么造出来的。<br><br>Transformer。<br><br>现代大语言模型广泛采用的基础架构。<br><br>2017 年，谷歌研究人员发表了一篇名为《Attention Is All You Need》的论文。<br><br>今天很多大模型的技术基础，都可以追溯到这篇论文。<br><br>MoE，混合专家架构。<br><br>可以理解为公司养了一群不同领域的专家，每次处理任务时，只激活其中一部分专家模块。<br><br>目的之一就是在扩大模型容量的同时，控制计算成本。<br><br>Training，训练。<br><br>让模型从大量数据中学习规律和知识。<br><br>Inference，推理。<br><br>让训练好的模型实际处理你的任务。<br><br>Fine-tuning，微调。<br><br>在已有模型的基础上继续训练，让它更加适应特定领域和任务。<br><br>Distillation，蒸馏。<br><br>让一个模型学习另一个模型提供的知识或行为。<br><br>Quantization，量化。<br><br>降低部分数值的计算和存储精度，减少模型占用的内存、显存等资源。<br><br>Parameters，参数。<br><br>模型在训练过程中学习和调整的大量数值。<br><br>Weights，权重。<br><br>模型训练之后保存下来的重要参数。<br><br>这也解释了为什么一家 AI 公司公开了部分源代码，和它公开完整的模型权重，完全是两回事。<br><br>一个更像是公开了制造方法。<br><br>另一个相当于把经过大量训练的成果也交给了你。<br><br>━━━━━━━━━━━━━━<br><br>六、最后聊聊，谁在这场 AI 革命里面卖铲子？<br><br>NVIDIA，英伟达。<br><br>卖 GPU，也提供 CUDA 这套计算开发平台。<br><br>H100、Blackwell。<br><br>一个是大家熟悉的数据中心 GPU 型号，一个是 GPU 架构家族。<br><br>CUDA。<br><br>英伟达的重要护城河之一。<br><br>大量开发者、软件和计算框架已经围绕这套生态建立起来，更换硬件平台往往还得承担软件适配成本。<br><br>TPU。<br><br>Google 自己研发的 AI 专用处理器。<br><br>昇腾。<br><br>华为的 AI 计算产品系列。<br><br>TSMC，台积电。<br><br>负责把许多芯片设计公司的图纸，变成真正能够工作的芯片。<br><br>到这里，整个 AI 行业的关系就比较清楚了。<br><br>有人负责制造芯片。<br>有人负责建设算力中心。<br>有人负责训练大模型。<br>有人负责开发 AI 软件。<br>有人负责搭建智能体。<br>有人负责利用这些工具解决问题、创造收入。<br>还有一批人。<br>每天研究最新模型，追各种排行榜，收藏几百条提示词，购买各种会员，安装十几个客户端。<br>每次新模型发布都激动得睡不着觉。<br>仿佛自己亲自参与了这场人类历史上最伟大的技术革命。<br>月底一看。<br><br>最大的成果就是电脑桌面越来越热闹。<br><br>银行卡里的钱越来越少。<br><br>━━━━━━━━━━━━━━<br><br>最后送大家一段提示词。<br><br>建议直接把这条帖子的链接丢给你的 ChatGPT、Claude、Gemini、Grok，再附上下面这段话：<br><br>「请深入理解这篇帖子涉及的 AI 技术、工具分类和应用场景，结合你能够访问的历史对话和长期记忆，全面分析我目前使用 AI 的方式。<br><br>判断我目前处于 AI 应用的什么阶段，指出我的认知盲区。<br><br>找出我重复购买、功能重叠、长期闲置的 AI 工具。<br><br>找出我每天需要人工复制粘贴、重复操作和反复检查的工作。<br><br>分析哪些任务适合交给 Agent，哪些经验应该沉淀成 Skills，哪些工作可以通过 API、MCP 和自动化工作流解决。<br><br>根据我的职业、技能、设备和现有资源，设计一套适合我的个人 AI 工作系统。<br><br>优先使用我已经拥有的工具，尽可能不增加额外订阅成本。<br><br>制定一份为期 30 天的 AI 能力提升计划，每天安排具体任务、实际产出和验收标准。<br><br>不要泛泛而谈，不要迎合我，直接指出我目前最浪费时间和金钱的地方。<br><br>如果无法读取帖子，请让我粘贴原文。如果缺少必要信息，请主动采访我，每次只问一个问题。<br><br>最终目标：让我从一个不断消费 AI 的人，逐渐变成一个能够利用 AI 创造价值的人。」<br><br>AI 时代最尴尬的一件事。<br><br>就是你认识所有的 AI，却没有一个 AI 真正在替你工作。</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 20</span>
+            <span>🔁 0</span>
+            <span>❤️ 14</span>
+            <span>🔖 5</span>
+            <span>📊 1,391</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/U9gjt/status/2138187830991925607" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138314177626382828" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/63a4ad2909bd.webp" alt="Zane" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">Z</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#11</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">Zane</span>
+                <span class="author-handle">@zane_os</span>
+                <span class="time">· 12-31 00:40 · 288 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">纽约时报今天爆料马斯克偷偷蒸馏 Claude 训练 Grok 被A/抓包😂</div>
+              <div class="card-stats-mini">❤️ 13 · 👀 1,364</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">纽约时报今天爆料马斯克偷偷蒸馏 Claude 训练 Grok 被A/抓包😂<br><br>文中写到十多名 SpaceX 现任及前员工透露已经秘密使用Claude 改进 Grok 超过一年 每次被 Anthropic 封锁都会寻找新的绕过方式<br><br>直到今年 11 月 Anthropic 亲自下场提出交涉 相关项目已被叫停 参与 Grok 训练的 SpaceX 员工被永久封号 享受中国人待遇<br><br>早在今年 4 月 30 日 马斯克在与 OpenAI 的诉讼中出庭作证时亲口承认xAI 曾部分利用 OpenAI 的模型进行蒸馏以训练 Grok<br><br>现在可以狠狠期待一下 Grok 4.8 的能力了</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/69af904b1121.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 2</span>
+            <span>🔁 0</span>
+            <span>❤️ 13</span>
+            <span>🔖 3</span>
+            <span>📊 1,364</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/zane_os/status/2138314177626382828" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138169159263633613" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/4e2db7810794.webp" alt="鸡骑猫" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">鸡</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#12</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">鸡骑猫</span>
+                <span class="author-handle">@mspd4100</span>
+                <span class="time">· 12-30 15:03 · 264 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">强烈建议 Dario 在发布新模型路线图之前，先发布一份未来一年的科研禁令路线图！</div>
+              <div class="card-stats-mini">❤️ 14 · 👀 513 · 🔁 1</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">强烈建议 Dario 在发布新模型路线图之前，先发布一份未来一年的科研禁令路线图！<br><br>Anthropic 今天又爆新瓜：Bend 作者 Taelin 称，花 10 万美元买了一年的 Claude，才用了一个月，新版模型就开始拒绝他的研究请求。<br><br>想退款？不好意思，你还可以继续用 Opus 5.5。<br><br>原来模型可以回退，钱不可以回退啊！<br><br>以后想给 Claude 交年费的个人和机构，除了研究模型能力，恐怕还得研究研究 Dario 明年打算禁止大家研究什么了。<br><br>@grok 快点帮我整理一份他们可能的禁令路线图出来，我好避坑！</div>
+          
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>Taelin</strong> <span>@VictorTaelin</span></div>
+            <div class="quote-text">So, Anthropic just refused to refund the $100k I paid to use Claude for my AI research. They decided to ban AI prompts *after* I subscribed. All my research prompts are refused now. So I paid $100k for a service they simply stopped providing, and they keep the money. WTF?</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 16</span>
+            <span>🔁 1</span>
+            <span>❤️ 14</span>
+            <span>🔖 0</span>
+            <span>📊 513</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/mspd4100/status/2138169159263633613" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138377094283563511" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/159ca240c5e2.webp" alt="SuSu_酥酥👅" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">S</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#13</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">SuSu_酥酥👅</span>
+                <span class="author-handle">@NFT_Chen</span>
+                <span class="time">· 12-31 04:50 · 214 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">💥无比激动！！！Grok 4.8早期测试者透露：效果逆天，感觉跟Claude Opus 5.6一模一样！！！</div>
+              <div class="card-stats-mini">❤️ 13 · 👀 2,431</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">💥无比激动！！！Grok 4.8早期测试者透露：效果逆天，感觉跟Claude Opus 5.6一模一样！！！<br><br>1.8T looped模型已经在SpaceX、Tesla和信任伙伴内部beta了，Elon说它把1.7T远远甩开，连Codebench v4都被它觉得太简单直接上v5…<br><br>马斯克给我们干他丫的Dario！拜托了！<br><br>激动到睡不着！！！<br><br>#Grok48 #Grok #xAI #ElonMusk #AI #Dario</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/8acd971c87ac.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>Token Gremlin</strong> <span>@TokenGremlin</span></div>
+            <div class="quote-text">INSANE. Grok 4.8 is giving early testers extraordinary results. They&#x27;re saying it feels exactly like Opus 5.6.</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 3</span>
+            <span>🔁 0</span>
+            <span>❤️ 13</span>
+            <span>🔖 0</span>
+            <span>📊 2,431</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/NFT_Chen/status/2138377094283563511" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138102438465016128" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/e01564b65356.webp" alt="猫老哥" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">猫</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#14</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">猫老哥</span>
+                <span class="author-handle">@ztacts</span>
+                <span class="time">· 12-30 10:38 · 737 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">时间线都在传“多位开发者实锤 Codex 把 GPT-6.3 Astra 静默换成 5.6 Luna”，...</div>
+              <div class="card-stats-mini">❤️ 4 · 👀 2,858</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">时间线都在传“多位开发者实锤 Codex 把 GPT-6.3 Astra 静默换成 5.6 Luna”，我顺着热帖点进 openai/codex 仓库把 71355 和 71427 两个原始 Issue 翻出来一看，差点乐了。连原帖末尾自己都承认不能确凿实锤，结果转着转着全成了铁证。<br><br>哪来的多人交叉实锤——两单全是同一个账号 fafddsfsfsf 提的，早就 closed，官方也没确认过静默替换。再看环境更站不住：Windows 上的预发布版 codex-cli 0.180.0-alpha.5.1（ChatGPT Plus），还明晃晃挂了 -e low 低推理档。<br><br>Dubias 这套检测说白了就是连发 300 多次猜 1 到 355 随机整数，去 90 个旧模型的闭集指纹库里强找最近邻。闭集匹配就像人脸库里没录你没戴眼镜的照片，硬判你像表哥，超 99% 置信度只是闭集里的相对相似度；压到 low 档、服务端量化微调或小版本更新都会改变采样分布，跑一轮还白烧三百多次 CLI 额度，测完除了吓自己啥用没有。<br><br>真怀疑订阅模型变蠢了，别瞎跑玄学探针，我宁可按这三步验真：<br><br>1. 先查 config.toml 的 effort 档位和回执里 reasoning_tokens 占比，顶级模型挂 low 档跑重构本来就跟小模型没两样。<br>2. 本地留三道固定跨文件修 bug 加单测的旧 commit 金丝雀，怀疑降智就花两分钟看一次通过率和越界改动，比摇骰子准十倍。<br>3. 按额度分车道：重架构锁高推理档一次喂够上下文，机械改名和样板分流给轻量档，配额留给正经干活。<br><a href="https://x.com/mark_k/status/2138053443952488477" target="_blank" rel="noopener noreferrer" class="inline-link">https://x.com/mark_k/status/2138053443952488477</a></div>
+          
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>Mark Kretschmann</strong> <span>@mark_k</span></div>
+            <div class="quote-text">Are you actually getting the AI model you&#x27;re paying for? Several Codex users have reported something rather suspicious on GitHub.<br><br>After noticing a significant drop in intelligence, they used an open-source tool called Dubias to investigate. It exploits the fact that different AI models have surprisingly distinctive preferences when asked to generate random numbers. These statistical fingerprints can be compared against a database of 90 known models.<br><br>Despite having GPT-6.3 Astra selected, one developer&#x27;s tests identified GPT-5.6 Luna three times in a row, each with over 99% confidence. Another developer tested six different model selections and got Luna in all eight scored tests.<br><br>What&#x27;s particularly interesting is that one account reportedly started matching Astra again after its usage limit reset, without any changes to the configuration.<br><br>While this method cannot conclusively prove a silent downgrade, I think @OpenAI owes its paying customers an explanation.</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 10</span>
+            <span>🔁 0</span>
+            <span>❤️ 4</span>
+            <span>🔖 6</span>
+            <span>📊 2,858</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/ztacts/status/2138102438465016128" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138094274302640594" class="card" data-group="news">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/a36139c7af5c.webp" alt="溫瑜" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">溫</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#15</span>
+                <span class="badge badge-news">AI 前沿资讯</span>
+                <span class="author-name">溫瑜</span>
+                <span class="author-handle">@awefar_ai</span>
+                <span class="time">· 12-30 10:06 · 2,686 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">从官方披露、传播链溯源、技术细节、实际可行性四个维度交叉验证后，结论是：</div>
+              <div class="card-stats-mini">❤️ 10 · 👀 1,886</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">从官方披露、传播链溯源、技术细节、实际可行性四个维度交叉验证后，结论是：<br><br>Google 圣诞节遭入侵并被盗取代码是真事；但“Gemini 4 Carbon 的 5.02TB 权重已挂上 BT站”目前没有任何实锤，主流技术社区已将其判定为大概率的假消息（钓鱼/恶作剧/蹭热度）。<br><br>一、官方信源核查：确有被黑，但官方说的是“代码”而非“权重”<br><br>1.  Google 与 SEC 官方披露属实 2026 年 12 月 29 日，Google 官方安全博客以及母公司 Alphabet 向美国证监会提交的<br>    Form 8-K 文件均证实：<br>      - 时间：2026 年 12 月 24 日至 25 日。<br>      - 方式：攻击者利用涉及员工登录凭证的漏洞，侵入了一个独立的云测试环境。<br>      - 损失范围：获取了两个已公开发布模型——Gemini 4 Hydrogen 和 Gemini 4 Carbon 的部分“代码副本（copiesof code）”。<br>      - 排除项：Google 表示未发现模型被篡改、内部人员勾结、用户或客户数据及训练数据泄露，也未发现未发布的下一代模型被访问。<br><br>2.  关键歧义：Code ≠ Weights 目前全网争论的焦点在于 Google 全程只字未提“weights（权重）”。在 AI工程中，模型代码（架构定义、评测脚本、推理或训练管线代码）与训练出来的权重参数是两回事——只有代码而没有权重和私有训练数据，无法直接复现模型能力。虽然有人猜测大厂公告措辞保守、可能包含权重，但截至目前，没有任何官方文件或独立技术验证证明权重被盗。<br><br>二、传播链与发帖人背景核查：源头账号有“惯犯黑历史”<br><br>1.  源头并非内网黑客，而是“前科累累”的流量号 原帖配图最早由 X 账号 taker_of_whizz 于 12 月 29 日 16:30 UTC<br>发布，随后在 Reddit、4chan 以及中文社交平台迅速扩散。<br><br>2.  一模一样的“前科” 技术社区和核查者很快扒出该账号的造假历史：<br>      - 2026 年 2 月，正是同一个 taker_of_whizz，用几乎相同的套路晒出一张论坛截图，宣称字节跳动 Seedance 2.0<br>        完整权重已泄露；结果网友实际下载后发现里面全是恶搞视频和垃圾文件，随后被平台标注为假消息。<br>      - 在本次事件中，网友还发现该账号最初曾口头声称文件为 10TB，随后又改口删改成了 5TB；并且在其原帖下方，发帖人刻意隐藏了大量质疑和拆穿其造假的回复。<br><br>三、截图与技术细节核查：为什么看着像真的？破绽在哪里？<br>原博称“连 JAX / Orbax 的目录结构都对得上”，这正是这张图最具迷惑性的地方，但也恰恰暴露了“高仿伪造”的痕迹：<br><br>1.  看着像真的部分（技术细节可轻易伪造）<br>      - 1450000/state/ocdbt.process_0/d/&lt;哈希&gt; 确实是 Google 开源的 JAX / Orbax +<br>        TensorStore OCDBT 检查点的标准目录结构；v5p1 也像 Google TPU v5p 的命名风格；单个数据块 1.08GB<br>        也符合常见分片体积。<br>      - 但问题在于：Orbax 是完全开源的，Google<br>        甚至在公开代码库中展示过使用相同结构保存的示例模型。任何懂点技术的人花几分钟写个脚本生成一批随机字节文件（或者塞入垃圾数据），再按<br>        ocdbt.process_0/d/ 命名打包做一个 .torrent 扔进公共 DHT 网络，就能在 BT4G 这类自动抓取 DHT<br>        网络的磁力索引站上生成一模一样的页面截图。<br><br>2.  明显可疑的破绽<br>      - 命名与产品对不上：Gemini 4 Carbon 的官方 API 与产品标识符是 gemini-4-carbon，而种子标题写着  gemini-5p1-rev27-carbon。一方面 5p1 容易被读作 5.1 版本，与 Google 声明“仅涉及已广泛上线的Gemini 4 系列、未触及未发布下代模型”矛盾；另一方面目录前缀里还带着yolo（v5p1-d120-yolo），带有很强的恶搞与整活气息。<br>      - 创建时间与做种数异常：真正入侵发生在 12 月 24–25 日，但这个种子却是在 12 月 29 日（Google<br>        发公告当天）才创建，且当时仅有 2 个做种者（Seeders）、1 个下载者（Leechers）。如果真有黑客从 Google 拖出 5TB权重并公开释放，通常不会精准卡在官方发公告后现做种子且只放这么一个无前情说明的磁力链接。<br><br>四、社区验证现状与现实逻辑核查<br><br>1.  零独立校验成功记录 截止目前，Reddit、Hacker News、4chan等对开源权重最敏感的社区均在跟踪此事，没有任何一方下载并成功校验出这是可用权重。Reddit相关板块甚至直接置顶辟谣，明确将该“权重泄露”定性为骗局；各大模型追踪列表也依然将 Gemini 4 Carbon 标注为闭源权重模型。<br><br>2.  “明年国产大模型集体姓 Gemini”成立吗？<br><br>      - 真实影响：Google此次安全事故本身确实重大，涉及核心前沿模型的内部测试环境。如果泄露的仅仅是推理引擎、评测脚本或后训练工具代码，虽能让竞争对手参考部分工程技巧，但无法直接训练出同等水平的模型。<br>      - 权重假设：哪怕退一步讲真有 5TB 权重流传，首先只有庞大体积的原始 TPU检查点，没有对应的完整模型配置与算力集群也难以直接运行；其次商业公司与主流开源社区也不敢明目张胆直接套用涉案资产发布模型。<br><br>总结与安全提示<br><br>  - 事件真实性：Google 在 12 月 24–25 日遭遇凭证漏洞入侵、Gemini 4 Hydrogen 与 Carbon的部分代码被复制——真实（官方已确认）。<br>  - 截图真实性：网传 BT 站 5.02TB 的 gemini-5p1-rev27-carbon权重种子——高度疑似钓鱼或恶作剧假种子（源头账号有造假前科，且目前零实锤验证）。<br>  - 安全提醒：切勿因好奇去下载来路不明的所谓“泄露权重种子”或不明代码仓库，此类文件极易夹带木马、窃密脚本或单纯浪费带宽的垃圾数据。</div>
+          <div class="media-grid single"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/db824da98b67.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 17</span>
+            <span>🔁 0</span>
+            <span>❤️ 10</span>
+            <span>🔖 1</span>
+            <span>📊 1,886</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/awefar_ai/status/2138094274302640594" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      </div>
+    </details>
+    <details class="section-group" data-section="watched">
+      <summary class="section-summary watched">
+        <span class="section-label">二、⭐ 特别关注博主今日更新（13 条）</span>
+        <span class="section-hint">点击展开今日内容 ▾</span>
+      </summary>
+      <div class="section-content">
+        
+      <details id="post-2138120583703646329" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/91552e7c2b80.webp" alt="歸藏(guizang.ai)" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">歸</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#16</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">歸藏(guizang.ai)</span>
+                <span class="author-handle">@op7418</span>
+                <span class="time">· 12-30 11:50 · 75 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">Astra 做的视频背景更换和 MR 特效</div>
+              <div class="card-stats-mini">❤️ 900 · 👀 8.8万 · 🔁 73</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">6.3 Astra 做的视频背景更换和 MR 特效<br><br>零绿幕、零动作捕捉设备、零激光雷达，纯单目手机视频制作<br><br>本来就是随便试试，没想到做的这么牛批！</div>
+          <div class="video-wrap"><video class="media-video lazy-video" controls preload="none" data-poster="./media/2026-12-31/352a55e7ce6d.webp"><source data-src="https://video.twimg.com/amplify_video/2138120417563078656/vid/avc1/1920x1080/ky9VjgL5fg_ZnDGV.mp4?tag=29" type="video/mp4">您的浏览器不支持视频播放</video></div>
+          
+          <div class="x-action-bar">
+            <span>💬 172</span>
+            <span>🔁 73</span>
+            <span>❤️ 900</span>
+            <span>🔖 946</span>
+            <span>📊 8.8万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/op7418/status/2138120583703646329" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138224586307379673" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/d87d1404d7c1.webp" alt="知识猫" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">知</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#17</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">知识猫</span>
+                <span class="author-handle">@GeekCatX</span>
+                <span class="time">· 12-30 18:44 · 10,900 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">给一人爆款工作台装上全自动爆款雷达：一键扫完10大平台、零主号风控+X算法监控，开源代码与 Prompt 全公开</div>
+              <div class="card-stats-mini">❤️ 342 · 👀 2.4万 · 🔁 46</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          <div class="cover-wrap"><img class="cover-img zoomable lazy-media" data-src="./media/2026-12-31/dfbbf1653cf2.webp" alt="长文封面" decoding="async" referrerpolicy="no-referrer"></div>
+          <div class="article-text">先说结论：做内容最值钱的从来不是跟在别人屁股后面卷剪辑手速，而是提前 12 小时自动截胡刚起量的全网爆款。这篇文章手把手带你搭一套零主号风控的「全自动跨平台爆款扫描雷达」——把 Antigravity + @Glasserai 服务端数据层 + FxTwitter 免费复查 + 开源 popost 串进本地零依赖工作台 viral-radar-studio（MIT 开源），不登个人社媒账号、不读本地 Cookie、按平台半衰期定时自动巡检，从全网抓爆款、0 成本查增速、源码深度排雷到拆解改写成稿一条龙跑通。<br><br>先摊开今天实跑的一组真实巡检结果：<br><br>• 一口气扫完 X、TikTok、YouTube Shorts、Instagram Reels、Reddit、Threads、GitHub Trending、抖音低粉指数、B 站、小红书 共 10 大平台、抓回 219 条 带播放、点赞、收藏与粉丝数的完整真实数据，全部 10 次请求 100% 成功，按次透明调用、免各平台月度订阅、全程零主号登录；<br><br>• 叠加我针对每个平台生命周期写的「时效 + 起量双护栏」，自动清掉 125 条 几个月前的置顶老帖和几赞未起量水帖，精准留下 94 条近期起量黑马；<br><br>• 从刚抓出来的黑马里顺手挑了 1 条抖音低粉爆款，10 分钟跑完了「雷达发现 → popost 6 积分解析原片 → 深挖 GitHub 开源源码排雷 → 改写 X 实测帖」全链路；<br><br>• 这两天顺手把工作台迭代到了 2.1 版：新增 $0 直连监控 X 开源核心算法仓（xai-org/x-algorithm）反推内容产出配比、爆款对标博主监控与账号双层健康体检，并把拆解模块升级成「popost 逐镜分镜拆解 + 5 大算法二创打法自动匹配」。<br><br>之所以专门把这套自动扫描雷达做出来并开源，也是为了补齐上周那篇《用 Antigravity + Gemini 4 + 开源 popost 从零搭建「一人爆款工作台」》留下的最后一块短板。<br><br>上篇收藏很快冲破一千后，后台和社群里聊得最多的，全卡在最前面这一步：<br><br>「猫哥，工作台后半段确实爽——扔一条链接进去，分镜、音效、复刻改写一条龙。可最前面那一步，『刚起量的好对标到底去哪找』，我每天还是得抱着手机挨个刷 X、TikTok、抖音、小红书和 GitHub，刷到的时候全网早抄烂三轮了。」<br><br>说白了，之前的工作台只自动化了「生产后半段」，最值钱的上游「自动扫描雷达」还是纯手工作业。这篇不聊虚架构，直接把怎么搭建整套自动雷达、10 平台真实实跑效果、踩坑逼出来的「分平台控窗策略」、端到端实战案例、2.1 算法监控与拆解升级，以及开源代码和可直接复制的 Prompt 全部摊开，你今天就能照抄跑通。<br><br><strong class="subhead">【一、为什么你的一人工作台总慢半拍？先看 2.0 全链路骨架】</strong><br><br>复盘过去半年我在 X 和国内平台起号的经历，内容选题真正容易翻车的，其实就三个死穴：<br><br>- 靠人肉刷信息流，永远在吃三手冷饭：你在国内平台刷到一条百万赞爆款时，海外 X、Reddit 或 GitHub 往往早在 48 小时前就爆过了。<br><br>- 只靠普通公开网页搜索，结果太不稳定：以前试过直接让 Agent 联网搜爆款，搜出来的经常杂乱、过时，最要命的是缺精确的播放量、点赞、收藏和作者粉丝数，根本分不清是百万大 V 的惯性流量，还是小号打出来的真正黑马。<br><br>- 拿自己主号挂本地爬虫或 Cookie，风险太高：经历过账号安全惊魂的人都懂，用自己主力号去高频刷抓取，轻则限流、重则封号，为了省点调研时间搭上主号完全划不来。<br><br>所以搭这套 2.0 自动爆款监控雷达 时，我给自己定死了三条铁律：全程零主号登录、每一笔花费精确可溯源、发现到复刻不出工作台。整条链路拆成了 4 层：<br><br>一人爆款工作台 2.0：从自动爆款监控到测评复刻全链路架构<br><br>跑起来的实际本地工作台界面长这样——打开浏览器首屏就是「自动爆款监控雷达」，顶部管监控规则和免费深读，下方直接按黑马爆率分把近期真正在起量的跨平台选题推到你眼前：<br><br>自动爆款监控雷达本地工作台全景实拍<br><br><strong class="subhead">【二、零主号风控怎么落地？Glasser 数据接入层 + FxTwitter 免费补刀】</strong><br><br>为了同时兼顾「多平台真数据」和「对创作者主号零影响」，我把采集与生产彻底拆给了三个各司其职的工具：<br><br>- 上游全网发现层：@Glasserai（给 Agent 用的服务端数据接入层）<br>它是专门给 Antigravity、Claude Code、Codex、Cursor 这类 AI Agent 接外部付费数据源的统一接入层——按次付费（pay per call），没有各平台单独的月度订阅费。最关键的是，所有查询都在服务端完成，完全不需要你登录自己的 X / TikTok / Instagram / 抖音 / 小红书账号，也不读取浏览器 Cookie，从根源上杜绝主号风控。<br>实测一口气跑完 10 大平台全程丝滑稳定、免去各平台动辄几十上百美元的独立月费订阅；如果你也想拿自己的赛道直接跟着跑一遍，可以先通过我的专属链接注册领取 $1 免费 credits，把 @Glasserai 接进你的 Agent 直接上手：<br>👉 通过我的专属链接注册领 $1 免费 credits 入口：<a href="https://link.glasser.ai/GeekCatX" target="_blank" rel="noopener noreferrer" class="inline-link">https://link.glasser.ai/GeekCatX</a> （通过此链接注册即可领取 $1 免费 credits，接进 Agent 即可直接开启跨平台实测；跑顺之后按自己赛道的关键词数量和巡检频率灵活按量扩容，后面我会把原封不动的 Prompt 贴出来给你复制）<br><br>- X 免费深读与增速复查层：FxTwitter（api.fxtwitter.com，$0 免费免登录）<br>用数据工具最讲究精打细算。FxTwitter 是公开免鉴权接口，缺点是不能做关键词搜索和热榜发现（只能查已知推文链接或单用户主页），但拿来做二次精读堪称神技：<br><br>- Glasser 负责「发现」：全网按关键词和点赞门槛捞出刚冒头的海外 X 爆帖；<br><br>- FxTwitter 负责「免费深读 + 流速复查」：遇到重点推文或 X Articles 长文，点工作台卡片上的「⚡ FxTwitter 复查」，$0 成本直接拉回最新浏览、收藏、X 长文标题摘要，并自动对比上次快照算出实时流速。<br><br>今天实测时，我对雷达排第一的一条海外爆帖（@dummerspast39）隔了不到 2 分钟点了下 FxTwitter 免费复查，当场就抓到真实增量 +282 浏览 / +2 赞（折算实时流速 5,640 览/小时），一分钱没多花。<br><br>- 下游解析与复刻层：popost CLI（已内置在工作台）<br>Glasser 返回的 X、TikTok、YouTube、Instagram、Reddit、Threads、抖音、小红书、B 站链接，全部在 popost link platforms 原生支持的 14 个平台名单里。在雷达里看到眼馋的黑马，点一下「🎬 popost 拆解」，原片与分镜直接落盘。<br><br><strong class="subhead">【三、踩出来的真经验：为什么全网统一「抓近 7 天」一定会废掉？】</strong><br><br>刚开始跑完第一轮 219 条 真实跨平台数据，我本来挺开心，结果打开明细一看，直接踩出了三个特别真实、平时没人讲的坑：<br><br>• X 平台：哪怕搜近期热帖，依然混进了发布于 148 天前 的老置顶贴；短帖在 X 上两天就已经过气了，看一周前的短帖根本抢不到首发窗口。<br><br>• Instagram Reels &amp; 小红书：相关性或热门排序接口本身不带严格的天数裁剪，20 条 IG Reels 里竟然有 19 条是几个月前（甚至 210 天前）的老视频，小红书 20 条里也有 19 条超过两周。<br><br>• B 站 &amp; Threads：第一轮 B 站我顺手选了 most-saved（按最多收藏排序），结果抓回来的 20 条全是 1 年到 4 年前的老合集课；而 Threads 虽有 18 条都在近 3 天，但其中 19 条是只有几赞的未起量水帖。<br><br>这轮实测直接逼出了整套工作台最值钱的工程升级：「11 通道分平台生命周期窗口 + 独立巡检频率 + 起量底线」。<br><br>简单说，不再让所有平台绑在同一个定时器上傻扫，而是按每个平台的内容半衰期和算法进池规律分层控制：<br><br>11 通道分平台生命周期窗口与独立巡检频率速查<br><br>具体有几个特别反直觉、但一用就回不去的细节：<br><br>• 把 X 拆成双轨：X 短帖 锁死 48 小时、起量线降到 35 赞防漏早期爬坡苗头，每 4 小时 高频巡检一次；X 长文 单独开一条通道专筛含 x.com/i/article 的深度长文，窗口给足 7 天、每天只扫 1 次。<br><br>• 慢热平台千万别贪短：TikTok 常在第 2–3 天进大流量池翻红，YouTube Shorts 推流也偏慢热，抖音指数库官方本身就有约 2 天入库延迟——这几个平台如果硬压到 24 小时，反而会漏抓大量还没进池的潜力股，锁 7 天最稳。<br><br>• B 站改用 newest 排序 + 14 天护栏，彻底告别几年前的老教程；Instagram / 小红书 保持高互动检索，靠后端 14 天时间戳硬护栏把旧帖挡在门外。<br><br>在工作台里点「⚙ 分平台窗口与频率」，11 个通道的「抓几天 / 巡检间隔 / 起量赞线」随时可以按你自己的赛道微调：<br><br>分平台生命周期窗口与独立巡检频率配置弹窗实拍<br><br>把这套新护栏直接套回刚才实跑的 219 条原始数据 上重算了一遍，降噪效果肉眼可见——自动踢掉 125 条超窗老帖与未起量水帖，精准筛出 94 条高纯度近期黑马。下面这张就是 10 个平台每一路真实的抓取命中与护栏过滤对照表（对应本次 Glasser 官方实跑 Task tsk_4834c277d088cc2b，10/10 全部 COMPLETED，可在控制台一键生成公开分享页逐条核对）：<br><br>全 10 平台真实实测命中与时效起量护栏过滤对比<br><br>按这套「分平台自适应频率」长期挂机，最大的价值是把每一次数据调用都花在刀刃上：高频紧盯 X 短帖（每 4 小时）和 Reddit（每 6 小时）抢首发窗口，慢热平台按日频稳步巡检。前期通过我的专属链接领取的 $1 免费 credits 就能把整套链路跑通验证；跑顺之后，完全可以按自己的业务节奏放开挂上 5–10 个细分赛道关键词、拉大抓取量、叠加高频对标博主追踪与深度检索——全按实际用量透明计费，随用随扩，也不用替任何用不上的数据源交固定月费。<br><br>顺手晒 4 条这次实跑里雷达自动浮上来的近期高纯黑马（全是真数据带链接，换作人工刷手机几乎不可能同一天全抓齐）：<br><br>• X 超低粉黑马（1.7 天前 · 破圈 650.8×）：@alexpursue 不到 500 粉打出 30.3 万浏览、4,181 赞 — 15 open-source repos that turn your AI agent into a motion designer；<br><br>• X + Reddit 跨平台共振大瓜（10–34 小时内同时引爆）：X 上 @dummerspast39（4.6 万粉）1.4 天冲到 179.3 万浏览、16,811 赞、8,454 收藏，同一话题在 Reddit r/DeepThoughts 17.5 小时内也冲出 8,421 赞；<br><br>• GitHub Trending 单日飙升开源神源（自动捕获）：NVIDIA/NOCA 今日单日暴涨 +2,957 Stars（英伟达开源 Computer-Use Agent CLI），kalil0321/reverse-api-engineer 今日 +851 Stars；<br><br>• TikTok &amp; 抖音低粉高赞黑马：TikTok @promptifexappofficial（1 万粉）1.8 天冲出 23.3 万播放、1.17 万收藏（60 AI agents working inside Claude Code）；抖音 @方木讲workbuddy（仅 6,222 粉）打出 23,168 赞。<br><br><strong class="subhead">【四、端到端全链路实测：10 分钟把一条抖音低粉爆款打磨成 X 硬核排雷帖】</strong><br><br>光有监控列表还不够——如果只是把别人爆款搬过来洗稿，不仅没价值，现在在 X 上也很容易撞原创激励红线。<br><br>所以我把工作台后半段也彻底打通成了 5 阶段全链路看板：选题池 → 深度测评 → 拆解复刻 → 改写成稿 → 已发布。下面用今天下午我亲手跑通的一条真实案例，演示整条链路怎么在 10 分钟内把一条抖音低粉爆款拉高一个维度：<br><br>真实全链路实战：从抖音低粉爆款到 X 硬核排雷帖<br><br>整个过程极其丝滑，全在工作台一个页面内完成：<br><br>- 雷达自动捕获：抖音低粉池里冒出一条 @Eyiyyds 发于 12 月 20 日的视频《Muse 视频额度不够用？这个开源神器帮了我大忙！》，5,270 赞、4,072 收藏、1,756 转发——收藏点赞比高达 77%，典型的极高刚需实用贴。<br><br>- 一键喂给 popost 拆解（6 积分）：在雷达卡片直接点「🎬 popost 拆解」，免登录拉回 66 秒无水印原片和字幕。1 分钟看明白原片讲的是一款叫 「叠号」 的多账号客户端，用来切 Meta Muse 小号和画布生视频。<br><br>- 转入 5 阶段看板做源码深挖与排雷（差异化核心）：把这条内容推到工作台的「选题 → 深度测评 → 拆解复刻」5 阶段看板，直接去扒了它的 GitHub 真实仓库 ldjx7/multi-agent-account-manager（Rust + Tauri 2，上线刚满月就冲到 1,923 Stars，昨天刚发 v0.9.13）。结果一查源码和 README，当场挖出两个原视频完全没讲的大真相：<br><br>- 隐藏极客杀手锏：原视频只夸它切号方便，完全没提它桌面端自带 127.0.0.1 本地 MCP 服务（Bearer 鉴权不暴露 Cookie），能直接把多账号能力接进 Antigravity / Claude Code！<br><br>- 必须帮兄弟排的雷：原视频一口咬定「完全免费开源 + 内置无限画布」，但 README 白纸黑字写着「无限画布标为 (Pro)，官方 Releases 可能含闭源 Pro 模块」，且顶部挂有第三方成品号赞助商——实测务必先拿隔离小号试水，绝不能裸接主力号。<br><br>- 直接在测评工作台出 X 帖成稿：点开看板卡片上的「📝 测评/改写」，把开源链接、真测亮点、排雷红线填进结构化表单，一键生成带人味的 X 实测帖草稿准备抢发：<br><br>5 阶段选题到测评到复刻全链路看板实拍<br><br>结构化深度测评与 X 帖改写工作台弹窗实拍<br><br>另外我也顺手把「账号管理 &amp; 双账本」彻底做实了：每个运营账号支持完整编辑、按账号一键反查名下选题进度，X 主号还能直接点「⚡ FxTwitter 免费同步」$0 成本拉回最新实时粉丝数和推文数（下方截图里 @GeekCatX 实时同步的 41,808 粉就是刚免费拉回来的）；底部左右两张账本把 Glasser 的每一笔精确 USD 花费（带官方 Run 溯源） 和 popost 积分消耗 摊得明明白白：<br><br><strong class="subhead">【五、工作台 2.1 进阶升级：X 公开算法监控 × 爆款对标博主 × 拆解能力全面进化】</strong><br><br>把上游自动监控雷达跑顺之后，我在实际日更时又撞上三个更深的问题：抓回来的爆款那么多，到底哪种形态在 X 上最吃推荐？怎么盯住头部爆款对标博主的最新起量动作？拿到一条好爆款，怎么拆解才不会做成平庸搬运？<br><br>于是这两天我直接把工作台升级到了 2.1 版（12 项核心单测全部跑绿），把下面这 3 块硬核能力和 1 个轻量辅助台焊进了同一套本地零依赖工程里：<br><br>从公开算法源码到爆款产出：工作台 2.1 闭环升级图谱<br><br>1. 基于 X 公开核心算法仓，实时监控“受算法影响的内容产出”<br><br>做 X 内容与其听各种玄学流量课，不如直接盯死 X 官方开源的 Rust 生产算法仓 xai-org/x-algorithm（35,007★）。我在工作台里加了一套零依赖算法监控模块（lib/x-algo-monitor.mjs + lib/x-growth-engine.mjs），每 6 小时 $0 自动同步 home-mixer/params/param.rs、vm-ranker/params.rs、config.rs 与最新提交 Diff，一旦官方调权重立刻预警。<br><br>直接看工作台从 2026-12-24 最新提交（303c941）里实时解析出来的几个硬核生产权重，很多旧经验当场就被打脸：<br><br>• 真正决定公域放量的高权动作：原生视频触发 PostVideoWeight = 25.0、站外复制链接分享 ShareViaCopyLinkWeight = 20.0、互关深评 Reply + 互关加成 = 20.0（基础 5.0 + 互关 +15.0）、引用转发 QuoteWeight = 7.0，以及点进详情页停留 ContClickDwellTimeWeight = 0.385/s（是信息流划过停留 0.0075/s 的 51 倍）；<br><br>• 已经失效的指标与重罚红线：纯点赞权重 FavoriteWeight 已降到 0.708，单靠爽文骗赞很难冲出大池；而负反馈极其残酷，「不感兴趣」罚 -61.8、「静音」罚 -58.8、「举报」直接重罚 -234.0；<br><br>• 中小号最后冷启红利：ColdStartFollowerCap = 50,000、ColdStartMaxPostAgeSecs = 7200s（粉丝低于 5 万的号，发后前 2 小时仍享 Thompson Sampling 冷启扶持），配合 AgeFilter = 48h 决定短帖公域保质期。<br><br>工作台会自动把这 33 项实时算法权重 × 你的账号粉丝位势（比如 @GeekCatX 目前 41,890 粉，正好还卡在 5 万粉冷启红线内）× 站内爆款各形态中位表现联立推演，直接把“发什么最能涨流”量化成可执行配比：40% 原生实测短视频（15–45s） + 30% 可抄作业 X Articles 长文 + 20% 强观点讨论短推 + 10% 跨平台排雷卡，并死守「正文 0 裸外链（链接命令放一楼）、主帖间隔 4–6 小时」的防衰减纪律：<br><br>X 核心算法源码监控与流量涨粉推演面板实拍<br><br>2. 爆款对标博主监控 &amp; 账号双层零风控健康体检<br><br>全网关键词雷达负责“广撒网捞黑马”，这一次我顺手补齐了「爆款对标博主监控」这条垂直线：<br><br>• 在工作台里可以直接维护重点关注的爆款对标博主清单（watchHandles），并在 X 算法面板底部汇总出 X 专属爆款监控明细 Top 20——每条都直接算出算法适配分、语种信息差、藏赞比和破圈倍率，随时点一下 FxTwitter 免费复查实时增速；<br><br>• 同时给自己的 X 主号焊上了双层零风控健康体检（lib/account-health.mjs）：Layer 1 用 FxTwitter/VxTwitter 自动容灾巡检粉丝波动、粉关比与富媒体占比；需要深度排查时，Layer 2 可按需调用 Glasser from:@handle 实查 Search Ban、近期中位达粉比与藏赞比缺口，第一时间确认账号没被暗限流。<br><br>X 专属爆款对标博主监控 Top 20 明细实拍<br><br>3. 拆解模块大升级：逐镜深拆 + 5 大算法二创打法自动匹配<br><br>这次改动最大的还有拆解环节——从原来只拉原片元数据，升级成了「底层视频深拆 + 算法规律二创拆解」双层驱动：<br><br>• 底层素材深拆（popost 深度联动）：在「爆款对标与一键拆解」页里，6 积分解析完 14 平台无水印原片后，可以直接触发 popost video describe 逐镜深度拆解分镜与音轨结构、一键拉起本地编辑器对照预览，并无缝推入 5 阶段看板；<br><br>• 算法驱动的「爆款规律库 × 5 大二创打法」自动拆解（lib/x-viral-playbook.mjs）：把高收藏账号沉淀下来的母题规律，连同 5 大可复制二创打法（侧面切入 / 结果先行引用 / 二次曝光 / 一鱼三吃 / 臣服实验）直接写进了引擎。雷达每捞出一条高潜爆款，系统不再只丢给你一条冷冰冰的链接，而是自动拆出推荐打法、命中的算法杠杆、建议内容形态、开头 3 秒钩子公式、评论区互动诱因和一楼交付物，点一下就能切换不同打法一键转进流水线开写。<br><br>爆款规律库 5 大二创打法与算法匹配拆解卡实拍<br><br>爆款对标与 popost 逐镜深度拆解工作台实拍<br><br>另外，为了日常测试顺手，我也在工作台里顺带搭了一个极简的本地 Playground 联调页，方便把刚拆解出来的对标直接塞给模型快速测几句 Prompt 和脚本，省得来回切窗口，这里就不展开细说了。<br><br><strong class="subhead">【六、3 分钟开源部署 + 可直接复制的爆款监控 Prompt】</strong><br><br>整套纯净代码（已彻底剥离本地私有数据与凭证，MIT 开源，零第三方 npm 依赖，Node.js 22+ 原生直跑）我已经推到了 GitHub，直接拉下来就能开用：<br><br><div class="code-wrap"><div class="code-head"><span>代码 / 提示词</span><button type="button" class="copy-btn">📋 一键复制</button></div><pre class="code-pre"><code>git clone https://github.com/gnipbao/viral-radar-studio.git
+
+cd viral-radar-studio
+
+npm start
+浏览器打开 http://127.0.0.1:4330</code></pre></div><br><br>如果你希望配合本机定时任务（macOS launchd / cron）每天全自动巡检，只需要安装一次 Glasser CLI 并登录（与反重力 MCP 共用同一笔余额），跑下面这行命令就能只扫到达各自周期的到期平台，不重复花钱：<br><br><div class="code-wrap"><div class="code-head"><span>代码 / 提示词</span><button type="button" class="copy-btn">📋 一键复制</button></div><pre class="code-pre"><code>npm install -g @glasser-ai/cli@latest &amp;&amp; glasser login
+
+# 只扫描到达各自独立巡检间隔的平台（X 短帖 4h / Reddit 6h / 慢热平台 24h）
+
+npm run radar:once -- --due-only</code></pre></div><br><br>懒人直用：不装工作台也能立刻跑的爆款扫描 Prompt<br><br>如果你手头正在用 Antigravity、Claude Code、Codex 或 Cursor，想直接在自己的赛道亲自跑通一遍全网爆款巡检：<br><br>- 先通过我的专属链接 <a href="https://link.glasser.ai/GeekCatX" target="_blank" rel="noopener noreferrer" class="inline-link">https://link.glasser.ai/GeekCatX</a> 注册账号（通过此链接即可领取 $1 免费 credits），把 @Glasserai 接进你的 Agent（支持 <a href="https://api.glasser.ai/mcp" target="_blank" rel="noopener noreferrer" class="inline-link">https://api.glasser.ai/mcp</a> 或官方 SKILL.md）；<br><br>- 把下面这段 Prompt 里的 [AI Agent] 换成你自己的赛道关键词，直接发给 Agent 跑一次：<br><br>用 Glasser 帮我做一轮无主号风控的跨平台爆款选题监控（覆盖我的核心赛道关键词，可按需多拆 2–3 个细分词全量检索）：<br><br>1. 按各平台生命周期窗口抓取关于 [AI Agent] 的近期真实高互动内容：<br><br>- X 短帖（近 48 小时）：anyapi /twitter.search（query 包含 min_faves:35 -filter:replies since:2天前）<br><br>- X 长文（近 7 天）：anyapi /twitter.search（query 包含 &quot;x.com/i/article&quot; min_faves:30 -filter:replies since:7天前）<br><br>- TikTok（近 7 天）：anyapi /tiktok.search_keyword（datePosted: 7, sortBy: most-liked）<br><br>- Reddit（近 48 小时）：anyapi /reddit.search（sort: top, timeframe: day）<br><br>- GitHub 日榜：anyapi /github.trending_repositories（since: daily）<br><br>- 抖音低粉爆款（近 7 天）：tikhub /api/v1/douyin/index/fetch_item_query（date_type: 7, label_type: 1）<br><br>2. 剔除超窗老帖和未起量水帖；对 X 命中的 Top 3 帖子，用公开免登录接口 <a href="https://api.fxtwitter.com/" target="_blank" rel="noopener noreferrer" class="inline-link">https://api.fxtwitter.com/</a>&lt;user&gt;/status/&lt;id&gt; 补全实时浏览、收藏与 X Articles 摘要；<br><br>3. 按「浏览/点赞流速 + 破圈倍率（浏览/粉丝）+ 发布新鲜度」挑出 Top 5 最值得立刻抢先测评或二创的选题，输出：原帖链接、作者粉丝、核心数据、开头 3 秒钩子拆解、以及本次官方 Run 溯源链接。<br><br><strong class="subhead">【七、最后说 4 句实测边界大实话】</strong><br><br>老规矩，工具再顺手也要把真实边界摆在明面上，不吹神仙工具：<br><br>- 抖音指数库自带约 2 天入库延迟：抖音低粉指数接口非常好用，适合抓 2–7 天稳定爬坡的赛道黑马，但它不是分钟级实时流；如果要抓几小时内刚发的新热点，可以直接切到抖音实时搜索接口来补齐时效。<br><br>- 小红书直链有时效：接口返回带完整 xsecToken 的直链可以直接喂 popost，但小红书对未登录访客会在链接放久后弹登录墙，抓到好选题建议当天就解析落盘。<br><br>- B 站与 IG/Threads 必须配护栏：前面已经拿真实数据验过了，不加 14 天时间护栏和起量底线，接口默认排序很容易混进半年老帖或几赞水帖，千万别裸跑直接照单全收。<br><br>- 雷达替你抢的是「12 小时信息差」，不是替你做判断：就像上面「叠号」那个案例，雷达 1 分钟把爆款推到嘴边，但真正让你在 X 上拿到高收藏和铁粉信任的，永远是你花那 10 分钟去翻源码、做实测、替读者踩坑排雷的那一口「活人判断」。<br><br>开源项目地址再放一遍，觉得实用欢迎去点个 Star 支持，有想加的新平台或新评分指标也可以直接提 Issue：<br><br>• GitHub 开源仓库：<a href="https://github.com/gnipbao/viral-radar-studio" target="_blank" rel="noopener noreferrer" class="inline-link">https://github.com/gnipbao/viral-radar-studio</a><br><br>• Glasser 专属链接（注册领取 $1 免费 credits）：<a href="https://link.glasser.ai/GeekCatX" target="_blank" rel="noopener noreferrer" class="inline-link">https://link.glasser.ai/GeekCatX</a></div>
+          <div class="media-grid multi"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/f5e9d96c3f12.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/3a0648a91b76.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/4fcf575498df.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/15b6baba55c8.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/27e1bf36db5b.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/b9a6735dd137.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/85cfdf0f5a6e.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/51c1a46765b6.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/7bdea09d565b.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 19</span>
+            <span>🔁 46</span>
+            <span>❤️ 342</span>
+            <span>🔖 538</span>
+            <span>📊 2.4万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/GeekCatX/status/2138224586307379673" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138120707167141918" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/91552e7c2b80.webp" alt="歸藏(guizang.ai)" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">歸</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#18</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">歸藏(guizang.ai)</span>
+                <span class="author-handle">@op7418</span>
+                <span class="time">· 12-30 11:51 · 224 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">技术栈和流程：</div>
+              <div class="card-stats-mini">❤️ 123 · 👀 9,649 · 🔁 6</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">技术栈和流程：<br><br>Python + C++17 + Blender 5.2 + Cycles + Metal + OpenCV + NumPy + SciPy + FFmpeg<br><br>MediaPipe 人脸追踪 + RVM 视频抠像 + DAViD 单目深度估计与表面法线重建 + ONNX Runtime 模型推理<br><br>光流运动补偿、三维空间反投影、自研 C++ 点云渲染器、程序化植被生长、HDR 环境光照重建、人物重打光、眼镜反射、景深与运动模糊</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 11</span>
+            <span>🔁 6</span>
+            <span>❤️ 123</span>
+            <span>🔖 148</span>
+            <span>📊 9,649</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/op7418/status/2138120707167141918" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138360444062462336" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/0333edfa25a4.webp" alt="宝玉" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">宝</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#19</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">宝玉</span>
+                <span class="author-handle">@dotey</span>
+                <span class="time">· 12-31 03:43 · 69 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">推荐阅读：如果要制作交互式/可视化的博客文章，应该注意哪些技术问题。</div>
+              <div class="card-stats-mini">❤️ 79 · 👀 9,747 · 🔁 10</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">推荐阅读：如果要制作交互式/可视化的博客文章，应该注意哪些技术问题。<br><br>或者也可以发给你的 Agent 阅读，让它制作时注意这些技术问题。</div>
+          
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>Sam Rose</strong> <span>@samwho</span></div>
+            <div class="quote-text">I see lots of people trying to create interactive/visual blog posts, which has become easier in the era of AI. But there&#x27;s a tonne of rookie mistakes being made. This thread is a bunch of goodies for you to ask your agent about to help you make better posts.</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 13</span>
+            <span>🔁 10</span>
+            <span>❤️ 79</span>
+            <span>🔖 93</span>
+            <span>📊 9,747</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/dotey/status/2138360444062462336" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138373951344853121" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/0333edfa25a4.webp" alt="宝玉" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">宝</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#20</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">宝玉</span>
+                <span class="author-handle">@dotey</span>
+                <span class="time">· 12-31 04:37 · 400 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">可以 Codex 里面设置一个定时任务，每天分析下Cloudflare 的每日 Estimated co...</div>
+              <div class="card-stats-mini">❤️ 64 · 👀 1.1万 · 🔁 4</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">可以 Codex 里面设置一个定时任务，每天分析下Cloudflare 的每日 Estimated cost，这样有啥消费异常能第一时间知道。<br><br>参考提示词（需要在 Codex 连接 Cloudflare 插件）：<br><br>/loop 每天上午 9 点，帮我分析 Cloudflare 昨天的用量和预估费用（Estimated Cost），优先通过 API 获取数据，必要时通过浏览器访问控制台。重点关注昨日实际消耗，不要用月度账单或日均费用代替。<br><br>用表格展示各项服务的用量、费用、占比及与前一天的环比变化。深入到具体项目，分析每个 Worker 的请求量、CPU 消耗和错误率，以及 R2、D1 等服务的使用情况，找出主要的成本来源和异常变化。<br><br>最后给出具体的优化建议，按优先级排列，并尽可能估算能节省多少钱。区分官方费用与自行估算的费用，数据缺失时明确说明。每天用发送报告，只分析，不修改任何配置。</div>
+          
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>Meathill</strong> <span>@meathill1</span></div>
+            <div class="quote-text">我有个做网站的朋友，上个月被 Cloudflare 收了 $216，因为她的网站越做越大，于是自己手搓了个 BI 工具，方便看数据。但是她并不懂技术，不知道怎么回事，就跟 AI 手拉手跳进坑里。<br><br>她没有设计统计聚合，所以她的 BI 工具会疯狂的读全表做统计，很快就把 d1 的短期限额耗完，然后整站失去响应。还好我帮她写了监控工具，于是及时发现了这个问题，进行了修复。<br><br>但是由于第一版的基础太烂，没有完全修好，于是便产生了上面的“巨额”账单。后来我彻底重构，做了完整的统计聚合层，才基本解决问题。<br><br>所以，我必须再次推荐我做的 Cloudflare 记账监控 app：<a href="https://t.co/VAaZhtCpBx" style="color:#2563eb;word-break:break-all;">https://t.co/VAaZhtCpBx</a><br><br>实际上，看账单日志的话，她的账单月中开始起飞。如果她装了我的 app，及时发现及时修复，至少能减少一半损失。<br>推荐所有用 Cloudflare 的朋友都安装，希望大家都不遭冤枉钱。</div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 37</span>
+            <span>🔁 4</span>
+            <span>❤️ 64</span>
+            <span>🔖 106</span>
+            <span>📊 1.1万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/dotey/status/2138373951344853121" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138112928863936712" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/85073096ef27.webp" alt="雪踏乌云" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">雪</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#21</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">雪踏乌云</span>
+                <span class="author-handle">@Pluvio9yte</span>
+                <span class="time">· 12-30 11:20 · 5,752 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">18 个月冲上 15 亿美元，我把 Higgsfield 的增长底牌扒了一遍</div>
+              <div class="card-stats-mini">❤️ 36 · 👀 5,795 · 🔁 5</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          <div class="cover-wrap"><img class="cover-img zoomable lazy-media" data-src="./media/2026-12-31/45926a1dbd76.webp" alt="长文封面" decoding="async" referrerpolicy="no-referrer"></div>
+          <div class="article-text">平时自己既做出海网站，又天天测各种 AI 视频工具。今年最让我眼皮直跳的一家公司就是 Higgsfield。<br><br>2025 年 6 月它的年化流水才 1100 万美元。到了 2026 年 11 月，这个数字直接冲上 15 亿美元，整个团队加起来才 150 个人。<br><br>打开 Higgsfield 官网首页，迎面就是 68 小时的倒计时特惠、五万美元单人奖金的赛事海报，还有一排刚上新的模型货架。<br><br>很多文章把它的爆发归功于社区自然裂变。<br><br>我去把它的定价细则、联盟后台、第三方流量统计和年初的媒体调查全翻了一遍。外面的公关稿藏起了一大半真相。<br><br>它压根不是一家传统视频大模型公司，是一台披着导演外衣的流量截胡与精算变现机器。<br><br>把同赛道的几家头部平台摆到一张表里，大家就能看出这个体量有多夸张。<br><br><div class="code-wrap"><div class="code-head"><span>代码 / 提示词</span><button type="button" class="copy-btn">📋 一键复制</button></div><pre class="code-pre"><code>| 平台 | 2026 年下半年公开年化收入 | 核心路线 |
+|---|---|---|
+| Higgsfield | 约 15 亿美元运行率 | 多模型聚合与广告投放工作流 |
+| Kling 可灵 | 约 5 亿美元运行率 | 自研视频底座，海外收入占七成以上 |
+| Magnific 原 Freepik | 约 3 亿美元 | 素材库转型创意套件，超百万付费用户 |
+| Runway | 约 2 亿至 2.5 亿美元 | 自研世界模型，主攻影视工作室与大品牌 |</code></pre></div><br><br>这里藏着第一个财务细节。Higgsfield 公布的 15 亿美元，拿的是最近 4 周的账面流水直接乘 13。<br><br>它的收入里只有约四成来自固定年付订阅。剩下 60% 全是用户额外充值的积分包和超额用量。<br><br>积分买进账户的那一刻就计入当月流水。至于用户什么时候把算力烧完，那是后面的事。<br><br>每逢新模型上线叠加限时五折大促，4 周的预充值脉冲乘上 13，账面一下子就炸了。<br><br>即便把脉冲水分挤掉，它的底子依然很硬。<br><br>Higgsfield 在 2026 年初把毛利率做正，5 月实现了正向现金流。<br><br>到了 8 月，它拿下了 DST Global 领投的 4 亿美元 B 轮融资，估值飙到 54 亿美元。<br><br>这套打法到底怎么转起来的，我们一层一层拆开看。<br><br><strong class="subhead">【一、把换脸玩具改成前 1.5 秒的广告钩子】</strong><br><br>创始人 Alex Mashrabov 对短视频注意力太熟了。<br><br>2020 年他把前一家公司 AI Factory 以 1.66 亿美元卖给 Snap。<br><br>当年做的核心产品，就是 Snapchat 里把人脸塞进夸张动态模板的 Cameos 功能。<br><br>出来做 Higgsfield 时，团队一开始也走过弯路。<br><br>早期推出的移动端自拍应用 Diffuse 很快拿到 100 万用户。大家玩两次新鲜感过去就卸载了。<br><br>留存惨不忍睹。<br><br>团队很快砍掉纯娱乐路线。他们找了一批电影导演和广告创意总监深聊，把目标客户换成了跨境电商、DTC 品牌和社媒投手。<br><br>拍电影周期太长，回款也慢。<br><br>投 Meta 和 TikTok 广告的品牌方不一样。为了对抗素材衰退，他们每周都要测几十条新视频，天然愿意拿营销预算换效率。<br><br>看懂了这个人群，就能明白 Higgsfield 为什么不去烧几亿美元死磕单一底座。<br><br>你打开它的视频工作台，点开左侧模型抽屉，字节的 Seedance 2.5、快手的 Kling 4.5、自研的 Muse Video 2.0 和阿里的 Happy Wan 全塞在同一个列表里。<br><br>创作者不用同时给五家实验室交月费，谁家这周模型最强就切谁。<br><br>后端再靠自托管开源模型配合 NVIDIA Dynamo 动态调度，把高频轻任务的推理成本压到几厘钱。<br><br>在交互上，Runway 早期给艺术家造的是一台虚拟摄影机。Higgsfield 给投手造的是信息流前 1.5 秒的光流冲击。<br><br>不管是地表一秒拉升到太空、子弹时间、暴力推镜，还是消除 AI 塑料感的 Soul ID 角色锁定，卖的全是能让广告前 3 秒留存率翻倍的预制件。<br><br>进入它的 Cinema Studio 选好机身、复古镜头和光圈，再点一下绑在身上的第一视角 Snorricam 或机械臂运镜就能直接出片。<br><br>连复杂的运镜提示词都不用学。<br><br><strong class="subhead">【二、6121 万月访问背后的流量截胡与灰帽冷启动】</strong><br><br>Semrush 追踪显示，2026 年 11 月 higgsfield.ai 的月访问量达到 6121 万次，将近可灵海外站的三倍、Runway 的八倍，平均每次停留高达 13 分 40 秒。<br><br>其中美国访客只占两成左右。<br><br>印度、德国、巴西等全球各地的投手和内容操盘手占了大头。<br><br>外面都传它零广告费做自然增长，其实它在搜索买量和大模型截流上花足了心思。每当大厂发布新视频模型，原厂往往还在排队发码或者锁区。<br><br>Higgsfield 当天就会把模型接进后台。他们同步在搜索引擎上线新模型专题页并加投付费搜索广告，2026 年 11 月自然搜索带来 342 万次访问，付费搜索流量环比还在涨，Claude 和 ChatGPT 单月也直接给它送来超过 55 万次推荐访问。<br><br>它还有 43.66% 的桌面流量显示为直接输入网址。X、TikTok 和 Instagram 都会给带外链的帖子限流，官方和分销博主发片时只放炸裂画面加评论区口令，逼着观众自己去浏览器敲域名。<br><br>从 higgsfield.ai 跳出的访客里，有 15.25% 紧接着去了 Claude 改脚本，更有 13.17% 直接跳进了 Stripe 收银台结账。这个付费转化漏斗紧得吓人。<br><br>再往前翻，它从零冲向头两亿美元的那段冷启动，路子还要野得多。<br><br>2026 年 2 月福布斯记者 Rashi Shrivastava 发过一篇深度调查，扒出了 Higgsfield 早期的三板斧。<br><br>第一板斧是给合作达人塞擦边弹药包。<br><br>有创作者收到官方发来的云盘素材，里面塞满了恶搞史莱克、米老鼠的低俗片段，还有未经授权的名人换脸视频。<br><br>规矩的风景演示片在社交平台上没人看。这种带争议和违和感的画面却能骗过算法，换来高停留和评论区骂战。<br><br>官方 X 账号还因此被封过一阵。<br><br>第二板斧是早期借壳造势。<br><br>有创作者发现，早期官方分发的个别高难度宣传片压根不是自家 AI 生成的，是在 Envato 买的现成特效模板打上了自家水印。<br><br>先用超越当时技术上限的画面把点击率和注册漏斗撑爆。拿到钱和人后，再靠快速接新模型把真实体验追上来。<br><br>第三板斧落在自助悬赏平台 creators.higgsfield.ai。<br><br>散户只要在社交主页简介挂上 HIGGS 或 HF 开头的专属验证码就能绑定账号接单，按播放量阶梯拿钱，单条封顶 2500 美元。<br><br>这套规则瞬间引来了海量切片矩阵号和刷量工作室铺满全网。<br><br>等到曝光吃够了，平台开始以检测出异常机器人流量为由，批量冻结提现、清空提交记录并封禁账号。<br><br>早期吃相确实难看。<br><br>等访问量冲过临界点、顶级风投和企业客户进场后，创始人立刻出面认错。公司宣布所有外部营销素材必须经过高管和法务双重审核，转身做起了服务大品牌的正规军。<br><br><strong class="subhead">【三、喊着无限生成却不亏钱的四道精算阀门】</strong><br><br>算力这么贵的视频赛道，Higgsfield 天天把 Unlimited 挂在嘴边，非但没被羊毛党吃垮，还逼出了六成的积分加购收入。<br><br>打开它的定价页把四档套餐摆在一起，里面的精算阀门设计得滴水不漏。<br><br>第一道阀门是成本错配。<br><br>套餐赠送的 7 天无限额度，给的全是 Nano Banana 3、Seedream 5.0、Flux.2 这类生图模型，单张推理成本低到可以忽略。<br><br>到了单次成本几毛钱的重型视频模型，月付 19 美元的 Starter 档总共只够跑 18 条 Seedance 2.5 视频，Kling 4.5 更是只送 2 次免费生成。<br><br>真想无限跑重型视频，要么赶新模型上线的 24 小时闪购窗口，要么单独掏钱按 1 天、7 天买短租包。<br><br>第二道阀门是排队降速税。<br><br>所有走无限通道的任务都会被扔进慢速队列，高峰期排队漫长，入门档还限制最多同时跑 2 个视频。<br><br>商业投手赶着交片上计划，根本等不起。<br><br>大家最后还是得关掉无限开关，花积分去走优先队列。<br><br>算盘打得极精。<br><br>第三道阀门卡在操作界面。无限生成只在网页端手动点按钮时生效。<br><br>一旦你用上节点编排画布 Canvas、命令行、MCP 接口或者批量智能体，哪怕开了最高档会员，每次调用照样全额扣积分。<br><br>第四道阀门是双向通吃。AI 视频抽卡穿模是常事，废片照样扣积分。<br><br>重度用户做一条商业成片抽几十次卡，只能老老实实买 90 天有效的加购包。<br><br>轻度用户月底没用完的套餐积分则会强制清零，一分钱算力不用花就变成纯毛利。<br><br>不少用户在 Reddit 吐槽退订陷阱。点取消订阅时弹窗警告会立刻失去剩余积分，让人误以为续费就能保住余额，结果到了账单日照样被清空。<br><br><strong class="subhead">【四、把创作者分销做成带倒计时的自动化机器】</strong><br><br>Higgsfield 的 150 名员工里，几乎没有传统 SaaS 那种庞大的电话销售团队。<br><br>团队一半是核心工程师，另一半直接养了一群全职电影导演和社媒操盘手。<br><br>外部获客则被它彻底做成了自助产品。<br><br>打开它的联盟分销页面，中间摆着一个极具煽动性的收益计算器，默认滑块直接拉出一年 62.4 万美元的预估现金佣金。<br><br>博主带货能拿最长 12 个月、最高 25% 的现金分成，不发平台代金券。<br><br>转化端那一刀砍得最狠。普通观众点进博主的推广链接登录后，页面会立刻弹出一个仅限 3 小时有效的最高 5 折倒计时。<br><br>刚看完一条炸裂的教程视频正上头，再被 3 小时倒计时一逼，很多原本只想免费试一下的人当场就刷了年付卡。<br><br>除了给分销博主发钱，它还用赛事把顶尖创作者卷进来。除了五十万、一百万美元现金的年度影像大赛，它每周都在社区开挑战赛。<br><br>这些每周挑战赛发的奖金是 50 万平台积分。<br><br>一期就能吸引两千多人做片子发到外网拉票。平台不用掏现金，只发自家的算力额度，就换来了源源不断的高水准样片。<br><br><strong class="subhead">【五、真正让资本买单的 B2B 投放闭环与中亚工程底座】</strong><br><br>只靠大促逼单和积分清零，散户迟早会流失殆尽，撑不起 54 亿美元估值。<br><br>美国企业财务卡平台 Ramp 统计了十多万家企业到 2026 年底的真实刷卡记录。<br><br>在所有采购图像与视频 AI 软件的美国企业里，Higgsfield 的采用率达到 42% 至 44%，排在全品类第一。从竞品切过来的企业客户也是最多的。<br><br>真正把企业锁死的，是它今年跑通的 Supercomputer 智能体工作台和 MCP 接口。<br><br>它拿下了 ChatGPT 营销场景的首发合作，让你在 ChatGPT 和 Claude 里聊完脚本直接调用 Higgsfield 出片。<br><br>同时它把连接器直接插进了 Meta、Google 和 TikTok 的广告后台。<br><br>以前投手做素材，得先去广告后台拉报表，找编导改脚本，去视频工具抽卡，剪完再手动上传建计划。<br><br>现在连上 Meta Ads MCP 和 Supercomputer，智能体自己去读过去 14 到 30 天的投放数据，挑出前 3 秒留存下滑的衰退素材。<br><br>随后它自动调用品牌建好的虚拟模特批量渲染几十条新变体，推回 Meta 后台建好暂停状态的广告组。投手检查一眼，点开启就能跑量。<br><br>这就是它企业端 12 个月净收入留存能超过 300% 的原因。<br><br>一个投手起初刷公司卡开个几十美元的个人号测素材。<br><br>一旦跑出一条高回报爆款，整个市场部就会买进十几个团队席位，接上自动化接口日夜跑量。<br><br>脱离网页无限围栏后狂烧自动续充积分包，单客月账单一下就翻了几十倍。<br><br>支撑这套高频上新手速的，还有它独特的地域套利。<br><br>联合创始人兼 CTO Erzat Dulat 是哈萨克斯坦顶尖的机器学习学者。<br><br>公司把底层推理优化和多模型路由研发大量放在哈萨克斯坦，用远低于硅谷的成本养出一支压榨显卡极限的工程铁军。<br><br>旧金山总部则专心吃美国风投的估值溢价和大企业订单。<br><br>上游实验室上午刚发新模型，中亚工程组几小时内接通接口配好限流队列，好莱坞导演组调出十几个最炸眼的运镜预设，增长组同步铺开竞价词落地页和分销口令。<br><br>原厂的技术报告还没传完，Higgsfield 已经把第一波真金白银收进账了。<br><br>这手速大厂真追不上。<br><br><strong class="subhead">【给做出海和 AI 应用的几点实操参考】</strong><br><br>扒完 Higgsfield 的底牌，有几招是我们自己做产品马上就能借过来的，也有一条红线别碰。<br><br>第一，选赛道先看客户拿哪个口袋的钱付账。赚个人用户的娱乐尝鲜费，9.9 美元买一次就跑了。切进跨境电商和广告投手的素材测试流，你分走的是他们本来要花给外包团队的刚性投放预算，客单价和复购差了两个量级。<br><br>第二，应用层别跟巨头硬拼底座参数，去拼响应手速和下游闭环。大厂每次发新模型都是免费的流量洪峰，谁能第一时间接进来、包上一键出片的预设、再把成品直接送进客户干活的广告后台或聊天框里，谁就能吃掉大头红利。<br><br>第三，把达人推广做成带紧迫感的产品机制。与其靠人工一个个求博主发软文，不如搭好自助悬赏池，再用推广链接专属的 3 小时限时折扣帮博主拉高转化率，大家有钱赚才会拼命替你铺量。<br><br>至于早期搞擦边素材包、还有退订弹窗误导积分清零那套暗黑手段，看看就好。<br><br>短期冲流水确实猛。可在 Reddit 和测评站攒下的口碑烂账，后面进军严肃企业市场时全得花成倍的信任成本去还。<br><br>大模型负责把画面做出来，赚钱的应用负责把生意闭环接起来。<br><br>大家最近做视频或者投流时用过 Higgsfield 吗，有没有踩过它积分清零的坑？欢迎在评论区聊聊。<br><br>今年最让我眼皮直跳的一家公司就是 Higgsfield。<br><br>2025 年 6 月它的年化流水才 1100 万美元。到了 2026 年 11 月，这个数字直接冲上 15 亿美元，整个团队加起来才 150 个人。<br><br>详细拆解见这篇文章</div>
+          <div class="media-grid multi"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/044563ff8ace.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/d4b575e9a7da.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/358327cbd5fe.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/0a6dab0dc5e2.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/bf6a9e544c5f.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/8a03386fd1f5.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/52af37cbf424.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/3ae18c2777f0.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"><img class="media-img zoomable lazy-media" data-src="./media/2026-12-31/56fffc0df283.webp" alt="配图" decoding="async" referrerpolicy="no-referrer"></div>
+          
+          <div class="x-action-bar">
+            <span>💬 16</span>
+            <span>🔁 5</span>
+            <span>❤️ 36</span>
+            <span>🔖 46</span>
+            <span>📊 5,795</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/Pluvio9yte/status/2138112928863936712" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138293643316474260" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/85073096ef27.webp" alt="雪踏乌云" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">雪</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#22</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">雪踏乌云</span>
+                <span class="author-handle">@Pluvio9yte</span>
+                <span class="time">· 12-30 23:18 · 292 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">月中下旬，豆包 2.2 Turbo 上线豆包工作</div>
+              <div class="card-stats-mini">❤️ 55 · 👀 1.2万 · 🔁 3</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">12 月中下旬，豆包 2.2 Turbo 上线豆包工作。为了测出模型在真实高频工作流里的实际水平，我在各家模型对应的 Agent 平台进行了同题实测<br><br>• 豆包工作：豆包 2.2 Turbo、DeepSeek V4.1 Flash 1214、豆包 2.1 Lite（因豆包 2.1Pro 下线，用 2.1Lite 替代）<br>• Claude Code：Claude Opus 5.6<br>• Codex：GPT-6.3 Astra<br><br>本次测试覆盖年终述职 Word、交互式汇报看板、中文外包合同审查、60 秒技术短视频做笔记、手绘草图渲染现代定价网页 5 个日常任务<br><br>往下看逐组实拍结果：</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 11</span>
+            <span>🔁 3</span>
+            <span>❤️ 55</span>
+            <span>🔖 5</span>
+            <span>📊 1.2万</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/Pluvio9yte/status/2138293643316474260" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138224882144202775" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/d87d1404d7c1.webp" alt="知识猫" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">知</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#23</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">知识猫</span>
+                <span class="author-handle">@GeekCatX</span>
+                <span class="time">· 12-30 18:45 · 828 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">前几周猫哥发完「一人爆款工作台」，很多兄弟问我最卡的一步怎么破：后半段能自动拆解复刻了，前半段还是得每天...</div>
+              <div class="card-stats-mini">❤️ 25 · 👀 1,804 · 🔁 4</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">前几周猫哥发完「一人爆款工作台」，很多兄弟问我最卡的一步怎么破：后半段能自动拆解复刻了，前半段还是得每天人肉刷 6 个 App 找对标，刷到时全网早抄烂了，用本地插件爬又怕伤主号。<br><br>这两天我直接把上游「自动爆款监控雷达」补齐并迭代到 2.1 开源版（纯 Node.js 22，零 npm 依赖，全程零 Cookie、不登录任何主号）。<br><br>接上 @Glasserai 服务端数据接入层 + FxTwitter 复查 + popost 深度拆解，实跑了一轮全网多平台巡检：<br><br>- 一口气扫完 X、TikTok、YouTube Shorts、IG Reels、Reddit、Threads、GitHub Trending、抖音低粉、B 站、小红书 10 大平台，抓回 219 条带播放/赞/藏/粉丝数的真实数据，10/10 全部成功、按需透明调用免月费订阅<br>- 叠加 11 通道「分平台生命周期窗口 + 起量护栏」（X 短帖锁 48h 每 4h 扫、长文锁 7 天、慢热平台每日 1 次），自动清掉 125 条超窗老帖和几赞水帖，留出 94 条高纯近期黑马<br>- 现场挑出一条抖音低粉爆款，10 分钟跑通「雷达发现 → popost 拆原片 → 深挖 GitHub 源码排雷 → 改写 X 帖」全链路<br>- 2.1 版最新补齐：直连监控 X 开源核心算法仓（xai-org/x-algorithm）反推内容产出配比 + 爆款对标博主监控与账号双层体检 + popost 逐镜深拆与 5 大算法打法自动匹配<br><br>想拿自己赛道直接跟着跑一遍的，可以先通过我的专属链接注册领取 $1 免费 credits 接进你的 Agent 起步体验，跑顺后再按自己赛道的关键词数量灵活扩容：<br><a href="https://link.glasser.ai/GeekCatX" target="_blank" rel="noopener noreferrer" class="inline-link">https://link.glasser.ai/GeekCatX</a><br><br>完整实测架构、15 张高清图与实拍界面、控窗护栏表和开源代码全写在长文里了，一楼把可直接复制的 Prompt 也置顶好了 👇</div>
+          
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>知识猫</strong> <span>@GeekCatX</span></div>
+            <div class="quote-text"><a href="https://t.co/cnaA1RlXOG" style="color:#2563eb;word-break:break-all;">https://t.co/cnaA1RlXOG</a></div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 6</span>
+            <span>🔁 4</span>
+            <span>❤️ 25</span>
+            <span>🔖 22</span>
+            <span>📊 1,804</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/GeekCatX/status/2138224882144202775" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2137877335173201974" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/2118839cbfd5.webp" alt="逸尘" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">逸</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#24</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">逸尘</span>
+                <span class="author-handle">@gengdaJ</span>
+                <span class="time">· 12-29 19:44 · 61 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">普通人的赚钱项目这不就来了</div>
+              <div class="card-stats-mini">❤️ 9 · 👀 4,376 · 🔁 2</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">普通人的赚钱项目这不就来了<a href="https://x.com/gengdaJ/status/2137873278261957066" target="_blank" rel="noopener noreferrer" class="inline-link">https://x.com/gengdaJ/status/2137873278261957066</a></div>
+          
+          
+          <div class="quote-card">
+            <div class="quote-author"><strong>逸尘</strong> <span>@gengdaJ</span></div>
+            <div class="quote-text">字节现在为了追赶大模型，撒钱太猛了😳而且基本每个人都能蹭上，你只要是垂直领域专家，在字节自家的数据标注平台Xpert最高可以领5000元的时薪！！！我之前邀请的一批朋友现在已经至少每个月赚了四位数了。。。<br><br>不管你是什么职业——老师、程序员、HR、律师、医生、生物研究者、产品、销售...都有施展拳脚的地方。<br><br>距离我上次分享这个人人都能搞钱的项目，没过去多久，里面的项目全部都进行了大更新，我重新整理了一下1000元以上的大项目，供大家参考：<br><br>⓵ 芯片与 AI 底层硬件（1000～3000 元/小时）<br>AI 算子 &amp; IC 芯片专家访谈（2500～3000 元/小时）：不用写代码，聊 2 小时自己在 GPU 算子优化或芯片设计验证里的真实项目经验与技术判断。<br>电子硬件（EDA）专家访谈（1000～1950 元/小时）：口述 1 小时从画图设计、仿真到打样改版的全流程。<br><br>⓶ 工业建模与机械设计（1000～1950 元/小时）<br>工业 / 机械软件专家访谈（1000～1950 元/小时）：聊 1 小时真实项目里怎么建模、装配、改图并对接加工。<br><br>⓷ 专业沟通与对话调教（800～1000 元/小时）<br>心理与情感类专家访谈（800～1000 元/小时）：给 AI 对话挑毛病，教它识别危机信号、拿捏共情分寸不乱说教。<br>教育与科普类专家访谈（800～1000 元/小时）：帮 AI 改对话，教它按不同年龄和基础把知识讲得既准确又好懂。<br>风控与社交类专家访谈（800～1000 元/小时）：教 AI 怎么把风险提醒到位不吓人，以及日常闲聊怎么自然接话不冷场。<br><br>⓸ 按成品 / 单题破千的专项任务<br>各行业专业咨询语音录制（主讲人 3000～5000 元/成品小时）：法律、财税、教育、健康、职场、买房护肤养宠等各行业都行<br>法律高难度出题（800～1200 元/题）：结合真实法律业务给 AI 出完整考题、参考答案和评分表<br><br>反正AI大模型最后都会把智力取代掉，不如趁着还没被AI彻底抢饭碗，赶紧把知识进行变现才是正道。所谓落袋为安啊😋<br><br>把知识变现了，然后拿去买Token，然后发展和人打交道的第二曲线，这才是正道！！！<br><br>Xpert传送门：<a href="https://t.co/76nX18FQMP" style="color:#2563eb;word-break:break-all;">https://t.co/76nX18FQMP</a></div>
+          </div>
+          <div class="x-action-bar">
+            <span>💬 0</span>
+            <span>🔁 2</span>
+            <span>❤️ 9</span>
+            <span>🔖 8</span>
+            <span>📊 4,376</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/gengdaJ/status/2137877335173201974" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138278145556140438" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/369c63056eff.webp" alt="Leaf Yeah!" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">L</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#25</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">Leaf Yeah!</span>
+                <span class="author-handle">@leaf_sanren</span>
+                <span class="time">· 12-30 22:16 · 139 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">Leaf Yeah! 的 AI 分享</div>
+              <div class="card-stats-mini">❤️ 2 · 👀 93</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">@0xlangeai @leo_xiaolei @xueyu1125 @KinGao476942 @cgnot996 @ai_edisonZ @LiuweijiaVip @isnail @li9292 @AYi_AInotes @xaiwind @MaiYangAI Damn！</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 1</span>
+            <span>🔁 0</span>
+            <span>❤️ 2</span>
+            <span>🔖 0</span>
+            <span>📊 93</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/leaf_sanren/status/2138278145556140438" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138287006497300928" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/6cc8d52f74ee.webp" alt="睿奇Re7" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">睿</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#26</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">睿奇Re7</span>
+                <span class="author-handle">@Re7_AI</span>
+                <span class="time">· 12-30 22:52 · 104 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">戳下面链接装上 PixVerse Plugin，直接在 ChatGPT 里一句话出图又出片，快去试试！</div>
+              <div class="card-stats-mini">❤️ 1 · 👀 321</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">戳下面链接装上 PixVerse Plugin，直接在 ChatGPT 里一句话出图又出片，快去试试！<br>优惠码：RE7_AI<br><a href="https://pixverse.onelink.me/0gRx/nkkgiv5j" target="_blank" rel="noopener noreferrer" class="inline-link">https://pixverse.onelink.me/0gRx/nkkgiv5j</a></div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 1</span>
+            <span>🔁 0</span>
+            <span>❤️ 1</span>
+            <span>🔖 0</span>
+            <span>📊 321</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/Re7_AI/status/2138287006497300928" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138254513480053243" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/6cc8d52f74ee.webp" alt="睿奇Re7" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">睿</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#27</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">睿奇Re7</span>
+                <span class="author-handle">@Re7_AI</span>
+                <span class="time">· 12-30 20:42 · 47 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">睿奇Re7 的 AI 分享</div>
+              <div class="card-stats-mini">❤️ 1 · 👀 183</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">@leaf_sanren 好家伙，难怪 leaf 全是爆款，原来都是从 YouTube 上来的</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 1</span>
+            <span>🔁 0</span>
+            <span>❤️ 1</span>
+            <span>🔖 0</span>
+            <span>📊 183</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/Re7_AI/status/2138254513480053243" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details id="post-2138306429023056254" class="card" data-group="watched">
+        <summary class="card-summary">
+          <div class="x-header">
+            <div class="avatar-box"><img class="avatar lazy-avatar" data-src="./media/2026-12-31/369c63056eff.webp" alt="Leaf Yeah!" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="avatar-fallback" style="display:none;">L</div></div>
+            <div class="x-header-main">
+              <div class="card-meta-top">
+                <span class="rank">#28</span>
+                <span class="badge badge-watched">特别关注博主</span>
+                <span class="author-name">Leaf Yeah!</span>
+                <span class="author-handle">@leaf_sanren</span>
+                <span class="time">· 12-31 00:09 · 21 字</span>
+                <span class="toggle-hint">展开全文 ▾</span>
+              </div>
+              <div class="card-title">Leaf Yeah! 的 AI 分享</div>
+              <div class="card-stats-mini">❤️ 1 · 👀 38</div>
+            </div>
+          </div>
+        </summary>
+        <div class="card-body">
+          
+          <div class="article-text">@AdrianPunk115 好的，我照做</div>
+          
+          
+          <div class="x-action-bar">
+            <span>💬 0</span>
+            <span>🔁 0</span>
+            <span>❤️ 1</span>
+            <span>🔖 0</span>
+            <span>📊 38</span>
+            <div class="x-action-right">
+              <button type="button" class="collapse-self-btn">🔼 收起本文</button>
+              <a class="x-origin-link" href="https://x.com/leaf_sanren/status/2138306429023056254" target="_blank" rel="noopener noreferrer">查看 X 原文 →</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      </div>
+    </details>
+  </div>
+  <div id="fabBar" class="fab-bar">
+    <button type="button" id="fabCollapseCurrent" class="fab-btn primary">🔼 收起当前</button>
+    <button type="button" id="fabTop" class="fab-btn">⬆️ 回顶部</button>
+  </div>
+  <div id="lightbox" class="lightbox"><img id="lightboxImg" src="" alt="原图预览"></div>
+  <script>
+    const currentDate = "2026-12-31";
+    const cards = Array.from(document.querySelectorAll('details.card'));
+    const sections = Array.from(document.querySelectorAll('details.section-group'));
+    const searchBox = document.getElementById('searchBox');
+    let currentFilter = 'all';
+
+    const themeBtn = document.getElementById('themeToggle');
+    function applyTheme(dark) {
+      document.body.classList.toggle('dark', dark);
+      themeBtn.textContent = dark ? '☀️ 浅色模式' : '🌙 暗黑模式';
+      try { localStorage.setItem('x_digest_theme', dark ? 'dark' : 'light'); } catch (e) {}
+    }
+    try {
+      if (localStorage.getItem('x_digest_theme') === 'dark') applyTheme(true);
+    } catch (e) {}
+    themeBtn.addEventListener('click', () => applyTheme(!document.body.classList.contains('dark')));
+
+    const dateSelect = document.getElementById('dateSelect');
+    fetch('./dates.json?t=' + Date.now())
+      .then(r => r.ok ? r.json() : [])
+      .then(dates => {
+        if (!Array.isArray(dates) || !dates.length) return;
+        const set = Array.from(new Set([currentDate, ...dates])).sort().reverse();
+        dateSelect.innerHTML = set.map(d => `<option value="${d}" ${d === currentDate ? 'selected' : ''}>📅 ${d}${d === currentDate ? '（当前）' : ''}</option>`).join('');
+      })
+      .catch(() => {});
+    dateSelect.addEventListener('change', () => {
+      const d = dateSelect.value;
+      if (d && d !== currentDate) location.href = './' + d + '.html';
+    });
+
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const code = btn.closest('.code-wrap')?.querySelector('code')?.innerText || '';
+        if (!code) return;
+        navigator.clipboard.writeText(code).then(() => {
+          btn.textContent = '✅ 已复制';
+          setTimeout(() => btn.textContent = '📋 一键复制', 1600);
+        }).catch(() => {});
+      });
+    });
+
+    // True on-demand media hydration (only loads images when section/card actually opens)
+    function hydrateAvatars(sectionEl) {
+      sectionEl.querySelectorAll('img.lazy-avatar[data-src]').forEach(img => {
+        img.src = img.dataset.src;
+        img.removeAttribute('data-src');
+      });
+    }
+    function hydrateCardMedia(cardEl) {
+      cardEl.querySelectorAll('img.lazy-media[data-src]').forEach(img => {
+        img.src = img.dataset.src;
+        img.removeAttribute('data-src');
+      });
+      cardEl.querySelectorAll('video.lazy-video').forEach(vid => {
+        if (vid.dataset.poster) {
+          vid.poster = vid.dataset.poster;
+          vid.removeAttribute('data-poster');
+        }
+        const srcEl = vid.querySelector('source[data-src]');
+        if (srcEl) {
+          srcEl.src = srcEl.dataset.src;
+          srcEl.removeAttribute('data-src');
+          vid.load();
+        }
+      });
+    }
+
+    // Single-article (accordion) mode toggle (default ON)
+    let singleMode = true;
+    const singleModeBtn = document.getElementById('singleModeBtn');
+    try {
+      const savedSingle = localStorage.getItem('x_digest_single_mode');
+      if (savedSingle === '0') singleMode = false;
+    } catch (e) {}
+    function syncSingleModeUI() {
+      singleModeBtn.classList.toggle('active', singleMode);
+      singleModeBtn.textContent = singleMode ? '📌 单篇模式：开' : '📌 单篇模式：关';
+    }
+    syncSingleModeUI();
+    singleModeBtn.addEventListener('click', () => {
+      singleMode = !singleMode;
+      syncSingleModeUI();
+      try { localStorage.setItem('x_digest_single_mode', singleMode ? '1' : '0'); } catch (e) {}
+    });
+
+    sections.forEach(s => {
+      s.addEventListener('toggle', () => {
+        if (s.open) hydrateAvatars(s);
+      });
+    });
+
+    cards.forEach(c => {
+      c.addEventListener('toggle', () => {
+        if (c.open) {
+          hydrateCardMedia(c);
+          if (singleMode) {
+            cards.forEach(other => { if (other !== c && other.open) other.open = false; });
+          }
+        }
+        updateFabVisibility();
+      });
+    });
+
+    // Bottom "🔼 收起本文" button inside each article
+    document.querySelectorAll('.collapse-self-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const card = btn.closest('details.card');
+        if (!card) return;
+        card.open = false;
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+
+    // Floating quick bar ("🔼 收起当前" & "⬆️ 回顶部")
+    const fabBar = document.getElementById('fabBar');
+    const fabCollapseBtn = document.getElementById('fabCollapseCurrent');
+    function findActiveOpenCard() {
+      const openCards = cards.filter(c => c.open && !c.classList.contains('hidden'));
+      if (!openCards.length) return null;
+      const midY = window.innerHeight * 0.4;
+      let best = openCards[0];
+      let bestDist = Infinity;
+      openCards.forEach(c => {
+        const rect = c.getBoundingClientRect();
+        if (rect.top <= midY && rect.bottom >= 0) {
+          best = c;
+          bestDist = 0;
+        } else {
+          const dist = Math.min(Math.abs(rect.top - midY), Math.abs(rect.bottom - midY));
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = c;
+          }
+        }
+      });
+      return best;
+    }
+    function updateFabVisibility() {
+      const hasOpen = cards.some(c => c.open && !c.classList.contains('hidden'));
+      fabBar.classList.toggle('show', window.scrollY > 240 || hasOpen);
+      fabCollapseBtn.style.display = hasOpen ? 'block' : 'none';
+    }
+    window.addEventListener('scroll', updateFabVisibility, { passive: true });
+    fabCollapseBtn.addEventListener('click', () => {
+      const active = findActiveOpenCard();
+      if (!active) return;
+      active.open = false;
+      active.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      updateFabVisibility();
+    });
+    document.getElementById('fabTop').addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lightboxImg');
+    document.querySelectorAll('.zoomable').forEach(img => {
+      img.addEventListener('click', (e) => {
+        e.stopPropagation();
+        lbImg.src = img.src;
+        lb.classList.add('open');
+      });
+    });
+    lb.addEventListener('click', () => lb.classList.remove('open'));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('open'); });
+
+    function applyFilter() {
+      const kw = (searchBox.value || '').trim().toLowerCase();
+      cards.forEach(c => {
+        const matchGroup = currentFilter === 'all' || c.dataset.group === currentFilter;
+        const matchKw = !kw || c.textContent.toLowerCase().includes(kw);
+        c.classList.toggle('hidden', !(matchGroup && matchKw));
+      });
+      sections.forEach(s => {
+        const grp = s.dataset.section;
+        const hasVisible = cards.some(c => c.dataset.group === grp && !c.classList.contains('hidden'));
+        s.classList.toggle('hidden', !hasVisible);
+        if (hasVisible && (kw || currentFilter !== 'all')) {
+          s.open = true;
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-filter]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        applyFilter();
+      });
+    });
+    searchBox.addEventListener('input', applyFilter);
+    document.getElementById('expandAll').addEventListener('click', () => {
+      singleMode = false;
+      syncSingleModeUI();
+      sections.forEach(s => { if (!s.classList.contains('hidden')) { s.open = true; hydrateAvatars(s); } });
+      cards.forEach(c => { if (!c.classList.contains('hidden')) { c.open = true; hydrateCardMedia(c); } });
+    });
+    document.getElementById('collapseAll').addEventListener('click', () => {
+      cards.forEach(c => c.open = false);
+      sections.forEach(s => s.open = false);
+    });
+
+    function openTargetPost() {
+      const params = new URLSearchParams(location.search);
+      const qPost = params.get('post');
+      let targetId = '';
+      if (qPost) {
+        targetId = qPost.startsWith('post-') ? qPost : ('post-' + qPost);
+      } else if (location.hash && location.hash.startsWith('#post-')) {
+        targetId = location.hash.slice(1);
+      }
+      if (!targetId) return;
+      const target = document.getElementById(targetId);
+      if (target && target.tagName === 'DETAILS') {
+        const parentSection = target.closest('details.section-group');
+        if (parentSection) {
+          parentSection.open = true;
+          hydrateAvatars(parentSection);
+        }
+        target.open = true;
+        hydrateCardMedia(target);
+        cards.forEach(c => c.classList.remove('focused'));
+        target.classList.add('focused');
+        updateFabVisibility();
+        setTimeout(() => {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      }
+    }
+    window.addEventListener('hashchange', openTargetPost);
+    openTargetPost();
+  </script>
+</body>
+</html>
